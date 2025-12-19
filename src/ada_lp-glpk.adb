@@ -7,8 +7,10 @@ package body Ada_LP.Glpk is
 
    pragma Warnings (Off, "package ""IO"" is not referenced");
    package IO renames Ada.Text_IO;
+   package UBS renames Ada.Strings.Unbounded;
 
-   Snark : exception;
+   function To_UBString (Value : String) return UBString
+   renames UBS.To_Unbounded_String;
 
    overriding
    function Current_Solution (Solver : Simplex) return Floating_Coeff
@@ -250,13 +252,61 @@ package body Ada_LP.Glpk is
       end;
    end Fill_Matrix;
 
-   Glpk_Failure : exception;
+   function Glpk_Status (Code : C.int) return Solution_Status
+   is (case Code is
+         when 0                  => Solution_Status'(State => Optimal),
+
+         when glpk_h.GLP_EBOUND  =>
+           Solution_Status'
+             (State => Failure, Message => To_UBString ("Incorrect bounds")),
+
+         when glpk_h.GLP_EROOT   =>
+           Solution_Status'
+             (State   => Failure,
+              Message =>
+                To_UBString ("Optimal basis for LP relaxation not provided")),
+
+         when glpk_h.GLP_ENOPFS  =>
+           Solution_Status'
+             (State   => None,
+              Message => To_UBString ("No primal feasible solution")),
+
+         when glpk_h.GLP_ENODFS  =>
+           Solution_Status'
+             (State   => None,
+              Message => To_UBString ("No dual feasible solution")),
+
+         when glpk_h.GLP_EFAIL   =>
+           Solution_Status'
+             (State => Failure, Message => To_UBString ("Solver failure")),
+
+         when glpk_h.GLP_EMIPGAP =>
+           Solution_Status'
+             (State   => Suboptimal,
+              Message => To_UBString ("Relative MIP gap tolerance reached")),
+
+         when glpk_h.GLP_ETMLIM  =>
+           Solution_Status'
+             (State   => Failure,
+              Message => To_UBString ("Time limit exceeded")),
+
+         when glpk_h.GLP_ESTOP   =>
+           Solution_Status'
+             (State   => Failure,
+              Message => To_UBString ("Premature termination by application")),
+
+         when others             =>
+           Solution_Status'
+             (State => Failure, Message => To_UBString ("Unknown error")));
 
    overriding
-   procedure Solve (Solver : in out Simplex; Program : Linear_Program'Class) is
+   procedure Solve
+     (Solver  : in out Simplex;
+      Program : Linear_Program'Class;
+      Result  : out Solution_Status)
+   is
       Problem    : access glpk_h.glp_prob;
       Parameters : aliased glpk_h.glp_smcp;
-      Error_Code : C.int;
    begin
       if Optional_Solver.Is_None (Solver.Backend) then
          Solver.Backend :=
@@ -275,39 +325,7 @@ package body Ada_LP.Glpk is
       Fill_Matrix (Program, Problem);
 
       --  solve
-      Error_Code := glpk_h.glp_simplex (Problem, Parameters'Access);
-      case Error_Code is
-         when 0                  =>
-            null;
-
-         when glpk_h.GLP_EBOUND  =>
-            raise Glpk_Failure with "Incorrect bounds";
-
-         when glpk_h.GLP_EROOT   =>
-            raise Glpk_Failure
-              with "Optimal basis for LP relaxation not provided";
-
-         when glpk_h.GLP_ENOPFS  =>
-            raise Glpk_Failure with "No primal feasible solution";
-
-         when glpk_h.GLP_ENODFS  =>
-            raise Glpk_Failure with "No dual feasible solution";
-
-         when glpk_h.GLP_EFAIL   =>
-            raise Glpk_Failure with "Solver failure";
-
-         when glpk_h.GLP_EMIPGAP =>
-            raise Glpk_Failure with "Relative MIP gap tolerance reached";
-
-         when glpk_h.GLP_ETMLIM  =>
-            raise Glpk_Failure with "Time limit exceeded";
-
-         when glpk_h.GLP_ESTOP   =>
-            raise Glpk_Failure with "Premature termination by application";
-
-         when others             =>
-            raise Glpk_Failure with "Unknown error";
-      end case;
+      Result := Glpk_Status (glpk_h.glp_simplex (Problem, Parameters'Access));
 
    end Solve;
 
@@ -425,11 +443,12 @@ package body Ada_LP.Glpk is
 
    overriding
    procedure Solve
-     (Solver : in out Branch_And_Cut; Program : Linear_Program'Class)
+     (Solver  : in out Branch_And_Cut;
+      Program : Linear_Program'Class;
+      Result  : out Solution_Status)
    is
       Problem    : access glpk_h.glp_prob;
       Parameters : aliased glpk_h.glp_iocp;
-      Error_Code : C.int;
    begin
       if Optional_Solver.Is_None (Solver.Backend) then
          Solver.Backend := Optional_Solver.New_Some (glpk_h.glp_create_prob);
@@ -448,39 +467,7 @@ package body Ada_LP.Glpk is
       Fill_Matrix (Program, Problem);
 
       --  solve
-      Error_Code := glpk_h.glp_intopt (Problem, Parameters'Access);
-      case Error_Code is
-         when 0                  =>
-            null;
-
-         when glpk_h.GLP_EBOUND  =>
-            raise Glpk_Failure with "Incorrect bounds";
-
-         when glpk_h.GLP_EROOT   =>
-            raise Glpk_Failure
-              with "Optimal basis for LP relaxation not provided";
-
-         when glpk_h.GLP_ENOPFS  =>
-            raise Glpk_Failure with "No primal feasible solution";
-
-         when glpk_h.GLP_ENODFS  =>
-            raise Glpk_Failure with "No dual feasible solution";
-
-         when glpk_h.GLP_EFAIL   =>
-            raise Glpk_Failure with "Solver failure";
-
-         when glpk_h.GLP_EMIPGAP =>
-            raise Glpk_Failure with "Relative MIP gap tolerance reached";
-
-         when glpk_h.GLP_ETMLIM  =>
-            raise Glpk_Failure with "Time limit exceeded";
-
-         when glpk_h.GLP_ESTOP   =>
-            raise Glpk_Failure with "Premature termination by application";
-
-         when others             =>
-            raise Glpk_Failure with "Unknown error";
-      end case;
+      Result := Glpk_Status (glpk_h.glp_intopt (Problem, Parameters'Access));
    end Solve;
 
 end Ada_LP.Glpk;

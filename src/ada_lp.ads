@@ -9,6 +9,13 @@ with Ada.Strings.Unbounded;
 --  external dependencies
 with Functional.Option;
 
+--  @summary
+--  Linear programming solvers and utilities for, and sometimes in, Ada.
+--
+--  @details
+--  This package provides types and routines
+--  to describe and solve linear programs.
+
 generic
    type Floating_Coeff is digits <>;
    --  preferably Float or a subrange
@@ -63,6 +70,8 @@ package Ada_LP is
    function Variable_Expression
      (Program : Linear_Program; Index : Positive) return Expression'Class;
 
+   Preexisting : exception;
+
    procedure Add_Variable (Program : in out Linear_Program);
 
    procedure Add_Variable
@@ -70,26 +79,30 @@ package Ada_LP is
    --  index references the new variable in the Program
 
    procedure Add_Variable
-     (Program : in out Linear_Program; Name : UBString; Index : out Positive);
-   --  index references the new variable in the Program
-   --  an exception is raised if the variable already exists
+     (Program : in out Linear_Program; Name : String; Index : out Positive);
+   --  index references the new variable in the Program;
+   --  an exception is raised if the variable name already exists
 
    procedure Add_Constraint
      (Program : in out Linear_Program; Constr : Constraint);
 
    procedure Add_Constraint
-     (Program : in out Linear_Program; Constr : Constraint; Name : UBString);
+     (Program : in out Linear_Program; Constr : Constraint; Name : String);
+   --  an exception is raised if the variable name already exists
 
    procedure Add_Constraint
      (Program : in out Linear_Program;
       Constr  : Constraint;
       Index   : out Positive);
+   --  index references the new variable in the Program;
 
    procedure Add_Constraint
      (Program : in out Linear_Program;
       Constr  : Constraint;
-      Name    : UBString;
+      Name    : String;
       Index   : out Positive);
+   --  index references the new variable in the Program;
+   --  an exception is raised if the variable name already exists
 
    procedure Set_Name (Program : in out Linear_Program; Name : String);
    --  you can specify a name for the linear program.
@@ -246,22 +259,38 @@ package Ada_LP is
    --  Use Glpk for the glpk solver -- widely used, long history, very fast --
    --  and Toy for a custom Ada solver that is best meant for demonstration
 
+   type Solution_Variant is (Optimal, Suboptimal, None, Failure);
+   type Solution_Status (State : Solution_Variant := None) is record
+      case State is
+         when Optimal =>
+            null;
+
+         when others =>
+            Message : UBString;
+      end case;
+   end record;
+
    procedure Solve
-     (Solver : in out Solver_Record; Program : Linear_Program'Class)
+     (Solver  : in out Solver_Record;
+      Program : Linear_Program'Class;
+      Result  : out Solution_Status)
    is abstract;
-   --  raises an exception if the backend fails.
+
+   Snark : exception;
+   --  a snarky exception: you did something you shouldn't have,
+   --  and you should have known better!
 
    function Current_Solution (Solver : Solver_Record) return Floating_Coeff
    is abstract;
    --  returns the most recent solution to the objective function.
-   --  raises an exception if the program is not yet solved.
+   --  raises a Snark exception if the program is not yet solved.
 
    function Current_Vertex_At
      (Solver : Solver_Record; Index : Positive) return Floating_Coeff
    is abstract;
    --  returns a value of the indexed variable
    --  that corresponds to a vertex of the program's current solution.
-   --  raises an exception if the program is not yet solved.
+   --  raises a Snark exception if the program is not yet solved.
 
 private
 

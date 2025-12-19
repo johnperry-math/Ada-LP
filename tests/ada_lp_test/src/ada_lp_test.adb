@@ -2,8 +2,6 @@ pragma Ada_2022;
 
 with Ada.Text_IO;
 
-with Interfaces.C;
-
 with Ada_LP;
 with Ada_LP.Glpk;
 
@@ -25,6 +23,9 @@ procedure Ada_Lp_Test is
 
    Glpk_Simplex        : Glpk_Solvers.Simplex;
    Glpk_Branch_And_Cut : Glpk_Solvers.Branch_And_Cut;
+
+   Status : Linear_Programs.Solution_Status;
+   use all type Linear_Programs.Solution_Variant;
 
 begin
    Glpk_Simplex.Message_Level := Glpk_Solvers.Off;
@@ -58,7 +59,12 @@ begin
    Linear_Programs.Bound_Variable (Program, 3, Lower_Bound => New_Some (0.0));
    Linear_Programs.Set_Objective (Program, [10.0, 6.0, 4.0]);
 
-   Glpk_Simplex.Solve (Program);
+   Glpk_Simplex.Solve (Program, Status);
+
+   if Status.State /= Linear_Programs.Optimal then
+      IO.Put_Line
+        ("Solution is either suboptimal or erroneous; do not trust it!");
+   end if;
 
    IO.Put_Line (Glpk_Simplex.Current_Solution'Image);
    for Ith in 1 .. 3 loop
@@ -70,7 +76,12 @@ begin
    for Ith in 1 .. 3 loop
       Linear_Programs.Make_Variable_Integer (Program, Ith);
    end loop;
-   Glpk_Branch_And_Cut.Solve (Program);
+   Glpk_Branch_And_Cut.Solve (Program, Status);
+
+   if Status.State /= Linear_Programs.Optimal then
+      IO.Put_Line
+        ("Solution is either suboptimal or erroneous; do not trust it!");
+   end if;
 
    IO.Put_Line (Glpk_Branch_And_Cut.Current_Solution'Image);
    for Ith in 1 .. 3 loop

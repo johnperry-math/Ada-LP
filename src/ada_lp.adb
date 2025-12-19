@@ -13,6 +13,8 @@ package body Ada_LP is
    function To_UBString (Value : String) return UBString
    renames UBS.To_Unbounded_String;
 
+   use all type UBString;
+
    function To_String (Value : UBString) return String renames UBS.To_String;
 
    function Trimmed (Padded : String) return String
@@ -75,14 +77,18 @@ package body Ada_LP is
    end Add_Variable;
 
    procedure Add_Variable
-     (Program : in out Linear_Program; Name : UBString; Index : out Positive)
+     (Program : in out Linear_Program; Name : String; Index : out Positive)
    is
-      Number : constant Positive := Natural (Program.Variables.Length) + 1;
+      Number  : constant Positive := Natural (Program.Variables.Length) + 1;
+      UB_Name : UBString := To_UBString (Name);
    begin
+      if (for some Var of Program.Variables => Var.Name = UB_Name) then
+         raise Preexisting with Name & Variables_String;
+      end if;
       Index := Number;
       Program.Variables.Append
         (Variable'
-           (Name,
+           (Name        => UB_Name,
             Lower_Bound => Optional_Coeffs.None,
             Upper_Bound => Optional_Coeffs.None,
             Kind        => Continuous));
@@ -98,11 +104,16 @@ package body Ada_LP is
    end Add_Constraint;
 
    procedure Add_Constraint
-     (Program : in out Linear_Program; Constr : Constraint; Name : UBString)
+     (Program : in out Linear_Program; Constr : Constraint; Name : String)
    is
-      Number : constant Positive := Natural (Program.Constraints.Length) + 1;
+      Number  : constant Positive := Natural (Program.Constraints.Length) + 1;
+      UB_Name : UBString := To_UBString (Name);
    begin
+      if (for some Constr of Program.Constraints => Constr.Name = UB_Name) then
+         raise Preexisting with Name & Constraints_String;
+      end if;
       Program.Constraints.Append (Constr);
+      Program.Constraints (Number).Name := UB_Name;
       Program.Constraints (Number).In_Use := True;
    end Add_Constraint;
 
@@ -121,14 +132,18 @@ package body Ada_LP is
    procedure Add_Constraint
      (Program : in out Linear_Program;
       Constr  : Constraint;
-      Name    : UBString;
+      Name    : String;
       Index   : out Positive)
    is
-      Number : constant Positive := Natural (Program.Constraints.Length) + 1;
+      Number  : constant Positive := Natural (Program.Constraints.Length) + 1;
+      UB_Name : UBString := To_UBString (Name);
    begin
+      if (for some Constr of Program.Constraints => Constr.Name = UB_Name) then
+         raise Preexisting with Name & Constraints_String;
+      end if;
       Index := Number;
       Program.Constraints.Append (Constr);
-      Program.Constraints (Number).Name := Name;
+      Program.Constraints (Number).Name := UB_Name;
       Program.Constraints (Number).In_Use := True;
    end Add_Constraint;
 
