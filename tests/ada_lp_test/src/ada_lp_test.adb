@@ -39,9 +39,13 @@ begin
       Y : constant Linear_Programs.Expression'Class := Program (2);
       Z : constant Linear_Programs.Expression'Class := Program (3);
    begin
-      Program.Add_Constraint (X + Y + Z <= 100.0);
-      Program.Add_Constraint (10.0 * X + 4.0 * Y + 5.0 * Z <= 600.0);
-      Program.Add_Constraint (2.0 * X + 2.0 * Y + 6.0 * Z <= 300.0);
+      Program.Add_Constraint
+        (Linear_Programs.To_Constraint (X + Y + Z <= 100.0));
+      Program.Add_Constraint
+        (Linear_Programs.To_Constraint
+           (10.0 * X + 4.0 * Y + 5.0 * Z <= 600.0));
+      Program.Add_Constraint
+        (Linear_Programs.To_Constraint (2.0 * X + 2.0 * Y + 6.0 * Z <= 300.0));
    end;
    --  Linear_Programs.Set_Coefficients
    --    (Program,

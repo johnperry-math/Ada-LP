@@ -34,8 +34,18 @@ package Ada_LP is
    type Expression is tagged private;
    --  a linear expression; e.g., 2x + 4y -z
 
-   type Constraint is private;
+   type Lower_Bounded_Constraint is private;
+   --  an Expression with lower bounds
+
+   type Upper_Bounded_Constraint is private;
+   --  an Expression with upper bounds
+
+   type Double_Bounded_Constraint is private;
    --  an Expression with lower and upper bounds
+
+   type Constraint is private;
+   --  an Expression with lower and upper bounds, as well as a name,
+   --  ready to be added to a linear program
 
    function "*"
      (Coefficient : Floating_Coeff; Expr : Expression) return Expression;
@@ -162,33 +172,60 @@ package Ada_LP is
    function Some_Coeff (Value : Floating_Coeff) return Maybe_Coeff
    renames Optional_Coeffs.New_Some;
 
-   function "=" (Scalar : Floating_Coeff; Expr : Expression) return Constraint;
+   function "="
+     (Scalar : Floating_Coeff; Expr : Expression)
+      return Double_Bounded_Constraint;
 
-   function "=" (Expr : Expression; Scalar : Floating_Coeff) return Constraint;
-
-   function "<="
-     (Lower_Bound : Floating_Coeff; Expr : Expression) return Constraint;
-
-   function "<="
-     (Expr : Expression; Upper_Bound : Floating_Coeff) return Constraint;
-
-   function ">="
-     (Upper_Bound : Floating_Coeff; Expr : Expression) return Constraint;
-
-   function ">="
-     (Expr : Expression; Lower_Bound : Floating_Coeff) return Constraint;
+   function "="
+     (Expr : Expression; Scalar : Floating_Coeff)
+      return Double_Bounded_Constraint;
 
    function "<="
-     (Lower_Bound : Floating_Coeff; Constr : Constraint) return Constraint;
+     (Bound : Floating_Coeff; Expr : Expression)
+      return Lower_Bounded_Constraint;
 
    function "<="
-     (Constr : Constraint; Upper_Bound : Floating_Coeff) return Constraint;
+     (Expr : Expression; Bound : Floating_Coeff)
+      return Upper_Bounded_Constraint;
 
    function ">="
-     (Constr : Constraint; Lower_Bound : Floating_Coeff) return Constraint;
+     (Bound : Floating_Coeff; Expr : Expression)
+      return Upper_Bounded_Constraint;
 
    function ">="
-     (Upper_Bound : Floating_Coeff; Constr : Constraint) return Constraint;
+     (Expr : Expression; Bound : Floating_Coeff)
+      return Lower_Bounded_Constraint;
+
+   function "<="
+     (Bound : Floating_Coeff; Constr : Upper_Bounded_Constraint)
+      return Double_Bounded_Constraint;
+
+   function "<="
+     (Constr : Lower_Bounded_Constraint; Bound : Floating_Coeff)
+      return Double_Bounded_Constraint;
+
+   function ">="
+     (Constr : Upper_Bounded_Constraint; Bound : Floating_Coeff)
+      return Double_Bounded_Constraint;
+
+   function ">="
+     (Bound : Floating_Coeff; Constr : Lower_Bounded_Constraint)
+      return Double_Bounded_Constraint;
+
+   function To_Constraint
+     (Expr : Expression; Name : String := "unknown") return Constraint;
+
+   function To_Constraint
+     (Constr : Lower_Bounded_Constraint; Name : String := "unknown")
+      return Constraint;
+
+   function To_Constraint
+     (Constr : Upper_Bounded_Constraint; Name : String := "unknown")
+      return Constraint;
+
+   function To_Constraint
+     (Constr : Double_Bounded_Constraint; Name : String := "unknown")
+      return Constraint;
 
    procedure Set_Constraint
      (Program : in out Linear_Program; Index : Positive; Constr : Constraint);
@@ -372,6 +409,25 @@ private
       Coefficients             : Expression;
       Lower_Bound, Upper_Bound : Maybe_Coeff;
       In_Use                   : Boolean;
+   end record;
+
+   type Unbounded_Constraint is record
+      Coefficients : Expression;
+   end record;
+
+   type Lower_Bounded_Constraint is record
+      Coefficients : Expression;
+      Lower_Bound  : Floating_Coeff;
+   end record;
+
+   type Upper_Bounded_Constraint is record
+      Coefficients : Expression;
+      Upper_Bound  : Floating_Coeff;
+   end record;
+
+   type Double_Bounded_Constraint is record
+      Coefficients             : Expression;
+      Lower_Bound, Upper_Bound : Floating_Coeff;
    end record;
 
    package Constraint_Vectors is new

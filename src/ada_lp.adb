@@ -8,14 +8,13 @@ package body Ada_LP is
 
    pragma Warnings (Off, "package ""IO"" is not referenced");
    package IO renames Ada.Text_IO;
-   package UBS renames Ada.Strings.Unbounded;
-
-   function To_UBString (Value : String) return UBString
-   renames UBS.To_Unbounded_String;
 
    use all type UBString;
+   function To_UBString (Value : String) return UBString
+   renames Ada.Strings.Unbounded.To_Unbounded_String;
 
-   function To_String (Value : UBString) return String renames UBS.To_String;
+   function To_String (Value : UBString) return String
+   renames Ada.Strings.Unbounded.To_String;
 
    function Trimmed (Padded : String) return String
    is (Ada.Strings.Fixed.Trim (Padded, Ada.Strings.Both));
@@ -78,7 +77,7 @@ package body Ada_LP is
      (Program : in out Linear_Program; Name : String; Index : out Positive)
    is
       Number  : constant Positive := Natural (Program.Variables.Length) + 1;
-      UB_Name : UBString := To_UBString (Name);
+      UB_Name : constant UBString := To_UBString (Name);
    begin
       if (for some Var of Program.Variables => Var.Name = UB_Name) then
          raise Preexisting with Name & Variables_String;
@@ -105,7 +104,7 @@ package body Ada_LP is
      (Program : in out Linear_Program; Constr : Constraint; Name : String)
    is
       Number  : constant Positive := Natural (Program.Constraints.Length) + 1;
-      UB_Name : UBString := To_UBString (Name);
+      UB_Name : constant UBString := To_UBString (Name);
    begin
       if (for some Constr of Program.Constraints => Constr.Name = UB_Name) then
          raise Preexisting with Name & Constraints_String;
@@ -134,7 +133,7 @@ package body Ada_LP is
       Index   : out Positive)
    is
       Number  : constant Positive := Natural (Program.Constraints.Length) + 1;
-      UB_Name : UBString := To_UBString (Name);
+      UB_Name : constant UBString := To_UBString (Name);
    begin
       if (for some Constr of Program.Constraints => Constr.Name = UB_Name) then
          raise Preexisting with Name & Constraints_String;
@@ -251,82 +250,97 @@ package body Ada_LP is
       return Result;
    end Variable_Expression;
 
-   function "=" (Scalar : Floating_Coeff; Expr : Expression) return Constraint
-   is (Name         => To_UBString ("unknown"),
-       Coefficients => Expr,
-       Lower_Bound  => Some_Coeff (Scalar),
-       Upper_Bound  => Some_Coeff (Scalar),
-       In_Use       => False);
+   function "="
+     (Scalar : Floating_Coeff; Expr : Expression)
+      return Double_Bounded_Constraint
+   is (Coefficients => Expr, Lower_Bound => Scalar, Upper_Bound => Scalar);
 
-   function "=" (Expr : Expression; Scalar : Floating_Coeff) return Constraint
-   is (Name         => To_UBString ("unknown"),
-       Coefficients => Expr,
-       Lower_Bound  => Some_Coeff (Scalar),
-       Upper_Bound  => Some_Coeff (Scalar),
-       In_Use       => False);
+   function "="
+     (Expr : Expression; Scalar : Floating_Coeff)
+      return Double_Bounded_Constraint
+   is (Coefficients => Expr, Lower_Bound => Scalar, Upper_Bound => Scalar);
 
    function "<="
-     (Lower_Bound : Floating_Coeff; Expr : Expression) return Constraint
-   is (Name         => To_UBString ("unknown"),
+     (Bound : Floating_Coeff; Expr : Expression)
+      return Lower_Bounded_Constraint
+   is (Coefficients => Expr, Lower_Bound => Bound);
+
+   function "<="
+     (Expr : Expression; Bound : Floating_Coeff)
+      return Upper_Bounded_Constraint
+   is (Coefficients => Expr, Upper_Bound => Bound);
+
+   function ">="
+     (Bound : Floating_Coeff; Expr : Expression)
+      return Upper_Bounded_Constraint
+   is (Coefficients => Expr, Upper_Bound => Bound);
+
+   function ">="
+     (Expr : Expression; Bound : Floating_Coeff)
+      return Lower_Bounded_Constraint
+   is (Coefficients => Expr, Lower_Bound => Bound);
+
+   function "<="
+     (Bound : Floating_Coeff; Constr : Upper_Bounded_Constraint)
+      return Double_Bounded_Constraint
+   is (Coefficients => Constr.Coefficients,
+       Lower_Bound  => Bound,
+       Upper_Bound  => Constr.Upper_Bound);
+
+   function "<="
+     (Constr : Lower_Bounded_Constraint; Bound : Floating_Coeff)
+      return Double_Bounded_Constraint
+   is (Coefficients => Constr.Coefficients,
+       Upper_Bound  => Bound,
+       Lower_Bound  => Constr.Lower_Bound);
+
+   function ">="
+     (Constr : Upper_Bounded_Constraint; Bound : Floating_Coeff)
+      return Double_Bounded_Constraint
+   is (Coefficients => Constr.Coefficients,
+       Lower_Bound  => Bound,
+       Upper_Bound  => Constr.Upper_Bound);
+
+   function ">="
+     (Bound : Floating_Coeff; Constr : Lower_Bounded_Constraint)
+      return Double_Bounded_Constraint
+   is (Coefficients => Constr.Coefficients,
+       Upper_Bound  => Bound,
+       Lower_Bound  => Constr.Lower_Bound);
+
+   function To_Constraint
+     (Expr : Expression; Name : String := "unknown") return Constraint
+   is (Name         => To_UBString (Name),
        Coefficients => Expr,
-       Lower_Bound  => Some_Coeff (Lower_Bound),
+       Lower_Bound  => Optional_Coeffs.None,
        Upper_Bound  => Optional_Coeffs.None,
        In_Use       => False);
 
-   function "<="
-     (Expr : Expression; Upper_Bound : Floating_Coeff) return Constraint
-   is (Name         => To_UBString ("unknown"),
-       Coefficients => Expr,
-       Lower_Bound  => Optional_Coeffs.None,
-       Upper_Bound  => Some_Coeff (Upper_Bound),
-       In_Use       => False);
-
-   function ">="
-     (Upper_Bound : Floating_Coeff; Expr : Expression) return Constraint
-   is (Name         => To_UBString ("unknown"),
-       Coefficients => Expr,
-       Lower_Bound  => Optional_Coeffs.None,
-       Upper_Bound  => Some_Coeff (Upper_Bound),
-       In_Use       => False);
-
-   function ">="
-     (Expr : Expression; Lower_Bound : Floating_Coeff) return Constraint
-   is (Name         => To_UBString ("unknown"),
-       Coefficients => Expr,
-       Lower_Bound  => Some_Coeff (Lower_Bound),
+   function To_Constraint
+     (Constr : Lower_Bounded_Constraint; Name : String := "unknown")
+      return Constraint
+   is (Name         => To_UBString (Name),
+       Coefficients => Constr.Coefficients,
+       Lower_Bound  => Optional_Coeffs.New_Some (Constr.Lower_Bound),
        Upper_Bound  => Optional_Coeffs.None,
        In_Use       => False);
 
-   function "<="
-     (Lower_Bound : Floating_Coeff; Constr : Constraint) return Constraint
-   is (Name         => Constr.Name,
+   function To_Constraint
+     (Constr : Upper_Bounded_Constraint; Name : String := "unknown")
+      return Constraint
+   is (Name         => To_UBString (Name),
        Coefficients => Constr.Coefficients,
-       Lower_Bound  => Some_Coeff (Lower_Bound),
-       Upper_Bound  => Constr.Upper_Bound,
+       Lower_Bound  => Optional_Coeffs.None,
+       Upper_Bound  => Optional_Coeffs.New_Some (Constr.Upper_Bound),
        In_Use       => False);
 
-   function "<="
-     (Constr : Constraint; Upper_Bound : Floating_Coeff) return Constraint
-   is (Name         => Constr.Name,
+   function To_Constraint
+     (Constr : Double_Bounded_Constraint; Name : String := "unknown")
+      return Constraint
+   is (Name         => To_UBString (Name),
        Coefficients => Constr.Coefficients,
-       Upper_Bound  => Some_Coeff (Upper_Bound),
-       Lower_Bound  => Constr.Lower_Bound,
-       In_Use       => False);
-
-   function ">="
-     (Constr : Constraint; Lower_Bound : Floating_Coeff) return Constraint
-   is (Name         => Constr.Name,
-       Coefficients => Constr.Coefficients,
-       Lower_Bound  => Some_Coeff (Lower_Bound),
-       Upper_Bound  => Constr.Lower_Bound,
-       In_Use       => False);
-
-   function ">="
-     (Upper_Bound : Floating_Coeff; Constr : Constraint) return Constraint
-   is (Name         => Constr.Name,
-       Coefficients => Constr.Coefficients,
-       Upper_Bound  => Some_Coeff (Upper_Bound),
-       Lower_Bound  => Constr.Lower_Bound,
+       Lower_Bound  => Optional_Coeffs.New_Some (Constr.Lower_Bound),
+       Upper_Bound  => Optional_Coeffs.New_Some (Constr.Upper_Bound),
        In_Use       => False);
 
    procedure Set_Constraint
