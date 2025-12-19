@@ -25,15 +25,23 @@ package body Ada_LP.Glpk is
    overriding
    function Current_Vertex_At
      (Solver : Simplex; Index : Positive) return Floating_Coeff
-   is (if Optional_Solver.Is_Some (Solver.Backend)
-       then
-         Floating_Coeff
-           (glpk_h.glp_get_col_prim (Solver.Backend.Value, C.int (Index)))
-       else
+   is
+      use all type C.int;
+   begin
+      if Optional_Solver.Is_Some (Solver.Backend) then
+         if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
+            raise Invalid_Index with Index'Image;
+         end if;
+         return
+           Floating_Coeff
+             (glpk_h.glp_get_col_prim (Solver.Backend.Value, C.int (Index)));
+      else
          raise Snark
            with
              "Try solving the linear program first "
-             & "before requesting a current solution");
+             & "before requesting a current solution";
+      end if;
+   end Current_Vertex_At;
 
    overriding
    function Current_Solution (Solver : Branch_And_Cut) return Floating_Coeff
@@ -48,15 +56,23 @@ package body Ada_LP.Glpk is
    overriding
    function Current_Vertex_At
      (Solver : Branch_And_Cut; Index : Positive) return Floating_Coeff
-   is (if Optional_Solver.Is_Some (Solver.Backend)
-       then
-         Floating_Coeff
-           (glpk_h.glp_mip_col_val (Solver.Backend.Value, C.int (Index)))
-       else
+   is
+      use all type C.int;
+   begin
+      if Optional_Solver.Is_Some (Solver.Backend) then
+         if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
+            raise Invalid_Index with Index'Image;
+         end if;
+         return
+           Floating_Coeff
+             (glpk_h.glp_mip_col_val (Solver.Backend.Value, C.int (Index)));
+      else
          raise Snark
            with
              "Try solving the linear program first "
-             & "before requesting a current solution");
+             & "before requesting a current solution";
+      end if;
+   end Current_Vertex_At;
 
    overriding
    procedure Finalize (Solver : in out Simplex) is

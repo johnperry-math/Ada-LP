@@ -20,8 +20,6 @@ package body Ada_LP is
    function Trimmed (Padded : String) return String
    is (Ada.Strings.Fixed.Trim (Padded, Ada.Strings.Both));
 
-   Invalid_Index : exception;
-
    Constraints_String : constant String := "constraints";
    Variables_String   : constant String := "variables";
 
@@ -177,12 +175,18 @@ package body Ada_LP is
    end Set_Var_Name;
 
    function Get_Var_Name
-     (Program : Linear_Program; Index : Positive) return String
-   is (To_String (Program.Variables (Index).Name));
+     (Program : Linear_Program; Index : Positive) return String is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      return To_String (Program.Variables (Index).Name);
+   end Get_Var_Name;
 
    function Get_Constraint_Name
-     (Program : Linear_Program; Index : Positive) return String
-   is (To_String (Program.Constraints (Index).Name));
+     (Program : Linear_Program; Index : Positive) return String is
+   begin
+      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
+      return To_String (Program.Constraints (Index).Name);
+   end Get_Constraint_Name;
 
    procedure Set_Constraint_Name
      (Program : in out Linear_Program; Index : Positive; Name : String) is
@@ -242,6 +246,7 @@ package body Ada_LP is
    is
       Result : Expression;
    begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
       Result.Include (Index, 1.0);
       return Result;
    end Variable_Expression;
@@ -366,42 +371,45 @@ package body Ada_LP is
    end Set_Constraint;
 
    procedure Set_Coefficient
-     (Program  : in out Linear_Program;
-      Row, Col : Positive;
-      Value    : Floating_Coeff) is
+     (Program                 : in out Linear_Program;
+      Constr_Index, Var_Index : Positive;
+      Value                   : Floating_Coeff) is
    begin
-      Verify_Index (Row, Program.Num_Constraints, Constraints_String);
-      Verify_Index (Col, Program.Num_Vars, Variables_String);
-      Program.Constraints (Row).Coefficients.Include (Col, Value);
+      Verify_Index (Constr_Index, Program.Num_Constraints, Constraints_String);
+      Verify_Index (Var_Index, Program.Num_Vars, Variables_String);
+      Program.Constraints (Constr_Index).Coefficients.Include
+        (Var_Index, Value);
    end Set_Coefficient;
 
    Inconsistent_Lengths : exception;
 
    procedure Set_Coefficients
-     (Program    : in out Linear_Program;
-      Rows, Cols : List_Of_Indices;
-      Values     : List_Of_Coeffs) is
+     (Program                     : in out Linear_Program;
+      Constr_Indices, Var_Indices : List_Of_Indices;
+      Values                      : List_Of_Coeffs) is
    begin
-      for Row of Rows loop
+      for Row of Constr_Indices loop
          Verify_Index (Row, Program.Num_Constraints, Constraints_String);
       end loop;
-      for Col of Cols loop
+      for Col of Var_Indices loop
          Verify_Index (Col, Program.Num_Vars, Variables_String);
       end loop;
-      if Rows'Length /= Cols'Length or else Rows'Length /= Values'Length then
+      if Constr_Indices'Length /= Var_Indices'Length
+        or else Constr_Indices'Length /= Values'Length
+      then
          raise Inconsistent_Lengths
            with
              "rows:"
-             & Natural'Image (Rows'Length)
+             & Natural'Image (Constr_Indices'Length)
              & " columns:"
-             & Natural'Image (Cols'Length)
+             & Natural'Image (Var_Indices'Length)
              & " values:"
              & Natural'Image (Values'Length)
              & " must be equal";
       end if;
-      for Ith in Rows'Range loop
-         Program.Constraints (Rows (Ith)).Coefficients.Include
-           (Cols (Ith), Values (Ith));
+      for Ith in Constr_Indices'Range loop
+         Program.Constraints (Constr_Indices (Ith)).Coefficients.Include
+           (Var_Indices (Ith), Values (Ith));
       end loop;
    end Set_Coefficients;
 
@@ -486,18 +494,21 @@ package body Ada_LP is
    procedure Make_Variable_Binary
      (Program : in out Linear_Program; Index : Positive) is
    begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
       Program.Variables (Index).Kind := Binary;
    end Make_Variable_Binary;
 
    procedure Make_Variable_Continuous
      (Program : in out Linear_Program; Index : Positive) is
    begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
       Program.Variables (Index).Kind := Continuous;
    end Make_Variable_Continuous;
 
    procedure Make_Variable_Integer
      (Program : in out Linear_Program; Index : Positive) is
    begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
       Program.Variables (Index).Kind := Integer;
    end Make_Variable_Integer;
 

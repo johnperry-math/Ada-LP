@@ -67,42 +67,51 @@ package Ada_LP is
 
    function Num_Constraints (Program : Linear_Program) return Natural;
 
+   Invalid_Index : exception;
+   --  raised whenever a client attempts to reference
+   --  an invalid variable or constraint
+
    function Variable_Expression
      (Program : Linear_Program; Index : Positive) return Expression'Class;
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    Preexisting : exception;
 
    procedure Add_Variable (Program : in out Linear_Program);
+   --  use this when you don't care about the index of your new variable;
+   --  e.g., you are keeping track of this yourself
 
    procedure Add_Variable
      (Program : in out Linear_Program; Index : out Positive);
-   --  index references the new variable in the Program
+   --  @param Index references the new variable in the Program
 
    procedure Add_Variable
      (Program : in out Linear_Program; Name : String; Index : out Positive);
-   --  index references the new variable in the Program;
-   --  an exception is raised if the variable name already exists
+   --  @param Index references the new variable in the Program
+   --  @exception Preexisting if the variable name already exists
 
    procedure Add_Constraint
      (Program : in out Linear_Program; Constr : Constraint);
+   --  use this when you don't care about the index of your new constraint;
+   --  e.g., you are keeping track of this yourself
 
    procedure Add_Constraint
      (Program : in out Linear_Program; Constr : Constraint; Name : String);
-   --  an exception is raised if the variable name already exists
+   --  @exception Preexisting if the constraint name already exists
 
    procedure Add_Constraint
      (Program : in out Linear_Program;
       Constr  : Constraint;
       Index   : out Positive);
-   --  index references the new variable in the Program;
+   --  @param Index references the new constraint in the Program
 
    procedure Add_Constraint
      (Program : in out Linear_Program;
       Constr  : Constraint;
       Name    : String;
       Index   : out Positive);
-   --  index references the new variable in the Program;
-   --  an exception is raised if the variable name already exists
+   --  @param Index references the new constraint in the Program
+   --  @exception Preexisting if the constraint name already exists
 
    procedure Set_Name (Program : in out Linear_Program; Name : String);
    --  you can specify a name for the linear program.
@@ -122,6 +131,7 @@ package Ada_LP is
 
    function Get_Var_Name
      (Program : Linear_Program; Index : Positive) return String;
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    procedure Set_Constraint_Name
      (Program : in out Linear_Program; Index : Positive; Name : String);
@@ -130,6 +140,7 @@ package Ada_LP is
 
    function Get_Constraint_Name
      (Program : Linear_Program; Index : Positive) return String;
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    procedure Clear (Program : in out Linear_Program);
    --  clears constraints (including bounds) and objects
@@ -137,9 +148,11 @@ package Ada_LP is
    procedure Clear_Constraint
      (Program : in out Linear_Program; Index : Positive);
    --  also clears out the cosntraint's bounds
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    procedure Reactivate_Constraint
      (Program : in out Linear_Program; Index : Positive);
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    procedure Clear_Objective (Program : in out Linear_Program);
    --  sets objective coefficients to 0
@@ -179,6 +192,8 @@ package Ada_LP is
 
    procedure Set_Constraint
      (Program : in out Linear_Program; Index : Positive; Constr : Constraint);
+   --  overwrites any existing Expr
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    procedure Set_Constraint
      (Program                  : in out Linear_Program;
@@ -186,74 +201,103 @@ package Ada_LP is
       Dense_Coefficients       : Expression'Class;
       Lower_Bound, Upper_Bound : Maybe_Coeff);
    --  overwrites any existing Expr
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    procedure Set_Coefficient
-     (Program  : in out Linear_Program;
-      Row, Col : Positive;
-      Value    : Floating_Coeff);
+     (Program                 : in out Linear_Program;
+      Constr_Index, Var_Index : Positive;
+      Value                   : Floating_Coeff);
    --  overwrites any existing coefficient
+   --  @exception Invalid_Index if you try to index a constraint or a variable
+   --     beyond the number already added
 
    type List_Of_Indices is array (Positive range <>) of Positive;
 
    type List_Of_Coeffs is array (Positive range <>) of Floating_Coeff;
 
    procedure Set_Coefficients
-     (Program    : in out Linear_Program;
-      Rows, Cols : List_Of_Indices;
-      Values     : List_Of_Coeffs);
-   --  overwrites any existing coefficients
+     (Program                     : in out Linear_Program;
+      Constr_Indices, Var_Indices : List_Of_Indices;
+      Values                      : List_Of_Coeffs);
+   --  overwrites any existing coefficients;
+   --  the idea is that for any given Index, Values (index) is the entry
+   --  to place in Constr_Indices (Index) and Var_Indices (Index)
+   --  @exception Invalid_Index if you try to index a constraint or a variable
+   --     beyond the number already added
 
    procedure Bound_Constraint
      (Program                  : in out Linear_Program;
       Index                    : Positive;
       Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None);
-   --  sets bounds on the indicated Expr.
-   --  the default value, None, indicates that the Expr is unbounded.
+   --  sets bounds on the indexed constraint;
+   --  a value of None indicates that the constraint is unbounded
+   --  in thata direction
+   --  @exception Invalid_Index if you try to index a constraint
+   --     beyond the number already added
 
    procedure Bound_Variable
      (Program                  : in out Linear_Program;
       Index                    : Positive;
       Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None);
-   --  sets bounds on the indicated variable.
-   --  the default value, None, indicates that the variable is unbounded.
+   --  sets bounds on the indexed variable;
+   --  a value of None indicates that the variable is unbounded
+   --  in that direction
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
 
    procedure Free_Constraint
      (Program      : in out Linear_Program;
       Index        : Positive;
       Above, Below : Boolean := True);
-   --  clears lower and/or upper bounds on the indicated Expr.
-   --  the default is to free both sides of the constraints;
-   --  it is possible to free neither, though that would be strange.
+   --  clears lower and/or upper bounds on the indexed constraint;
+   --  the default is to free both bounds;
+   --  it is possible to free neither, though that would be strange
+   --  @exception Invalid_Index if you try to index a constraint
+   --     beyond the number already added
 
    procedure Free_Variable
      (Program      : in out Linear_Program;
       Index        : Positive;
       Above, Below : Boolean := True);
-   --  clears lower and/or upper bounds on the indicated variable.
-   --  the default is to free both sides of the variables;
-   --  it is possible to free neither, though that would be strange.
+   --  clears lower and/or upper bounds on the indicated variable;
+   --  the default is to free both bounds;
+   --  it is possible to free neither, though that would be strange
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
 
    procedure Set_Objective
      (Program : in out Linear_Program; Dense_Coeffs : List_Of_Coeffs);
    --  dense vector of coefficients
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
 
    procedure Set_Objective
      (Program       : in out Linear_Program;
       Indices       : List_Of_Indices;
       Sparse_Coeffs : List_Of_Coeffs);
    --  sparse vector of indexed coefficients
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
 
    procedure Make_Variable_Binary
      (Program : in out Linear_Program; Index : Positive);
    --  the MILP solver will treat the indexed variable as binary: that is,
    --  it will only assume the values 0 or 1
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
+
    procedure Make_Variable_Continuous
      (Program : in out Linear_Program; Index : Positive);
    --  the MILP solver will treat the indexed variable as continuous;
    --  that is, it need not have an integer solution
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
+
    procedure Make_Variable_Integer
      (Program : in out Linear_Program; Index : Positive);
    --  the MILP solver will treat the indexed variable as integer
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
 
    type Solver_Record is interface;
    --  Use Glpk for the glpk solver -- widely used, long history, very fast --
@@ -275,6 +319,10 @@ package Ada_LP is
       Program : Linear_Program'Class;
       Result  : out Solution_Status)
    is abstract;
+   --  @param Result check this upon return, as the solver may terminate:
+   --     - with a suboptimal value,
+   --     - after having determined that there is no solution, or even
+   --     - in a failed state
 
    Snark : exception;
    --  a snarky exception: you did something you shouldn't have,
@@ -282,15 +330,17 @@ package Ada_LP is
 
    function Current_Solution (Solver : Solver_Record) return Floating_Coeff
    is abstract;
-   --  returns the most recent solution to the objective function.
-   --  raises a Snark exception if the program is not yet solved.
+   --  @return the most recent solution to the objective function
+   --  @exception Snark if the program is not yet solved
 
    function Current_Vertex_At
      (Solver : Solver_Record; Index : Positive) return Floating_Coeff
    is abstract;
-   --  returns a value of the indexed variable
-   --  that corresponds to a vertex of the program's current solution.
-   --  raises a Snark exception if the program is not yet solved.
+   --  @return a value of the indexed variable
+   --  that corresponds to a vertex of the program's current solution
+   --  @exception Snark if the program is not yet solved
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
 
 private
 
