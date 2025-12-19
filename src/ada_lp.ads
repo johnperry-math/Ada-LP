@@ -1,0 +1,312 @@
+pragma Ada_2022;
+
+--  standard library dependencies
+with Ada.Containers.Hashed_Maps;
+with Ada.Containers.Vectors;
+with Ada.Finalization;
+with Ada.Strings.Unbounded;
+
+--  external dependencies
+with Functional.Option;
+
+generic
+   type Floating_Coeff is digits <>;
+   --  preferably Float or a subrange
+   with
+     function "+" (Left, Right : Floating_Coeff) return Floating_Coeff is <>;
+   with
+     function "*" (Left, Right : Floating_Coeff) return Floating_Coeff is <>;
+package Ada_LP is
+
+   subtype Controlled is Ada.Finalization.Controlled;
+   subtype UBString is Ada.Strings.Unbounded.Unbounded_String;
+
+   type Problem_Direction is (Minimization, Maximization);
+   --  whether you want to miminize or maximize the objective function
+
+   type Expression is tagged private;
+   --  a linear expression; e.g., 2x + 4y -z
+
+   type Constraint is private;
+   --  an Expression with lower and upper bounds
+
+   function "*"
+     (Coefficient : Floating_Coeff; Expr : Expression) return Expression;
+
+   function "+" (Left, Right : Expression) return Expression;
+
+   type Linear_Program is new Ada.Finalization.Controlled with private
+   with Constant_Indexing => Variable_Expression;
+   --  a linear program with the indicated number of variables and constraints.
+   --  for a problem like
+   --      Minimize x + y + z, subject to
+   --      x + y + z <= 4
+   --      x +     z >= 2
+   --      x, y, z >= 0
+   --  use Num_Vars = 3 and Num_Constraints = 2.
+   --  (the nonnegativity constraints are typically specified separately.)
+   --
+
+   overriding
+   procedure Initialize (Program : in out Linear_Program);
+   --  initializes a new linear program, or resets an existing one.
+   --  the default direciton is minimization.
+   --  sets up default variable names as x_1, x_2, etc.
+   --  and default Expr names as y_1, y_2, etc.
+   --  initially there are no constraints, no variables, no objective function.
+   --  see also Clear, but this does a bit more.
+
+   function Num_Vars (Program : Linear_Program) return Natural;
+
+   function Num_Constraints (Program : Linear_Program) return Natural;
+
+   function Variable_Expression
+     (Program : Linear_Program; Index : Positive) return Expression'Class;
+
+   procedure Add_Variable (Program : in out Linear_Program);
+
+   procedure Add_Variable
+     (Program : in out Linear_Program; Index : out Positive);
+   --  index references the new variable in the Program
+
+   procedure Add_Variable
+     (Program : in out Linear_Program; Name : UBString; Index : out Positive);
+   --  index references the new variable in the Program
+   --  an exception is raised if the variable already exists
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Constraint);
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Constraint; Name : UBString);
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program;
+      Constr  : Constraint;
+      Index   : out Positive);
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program;
+      Constr  : Constraint;
+      Name    : UBString;
+      Index   : out Positive);
+
+   procedure Set_Name (Program : in out Linear_Program; Name : String);
+   --  you can specify a name for the linear program.
+   --  this has no effect on how the problem is solved.
+
+   function Get_Name (Program : Linear_Program) return String;
+
+   procedure Set_Direction
+     (Program : in out Linear_Program; Direction : Problem_Direction);
+   --  specifies whether the program seeks to minimize or maximize
+   --  the objective function.
+
+   procedure Set_Var_Name
+     (Program : in out Linear_Program; Index : Positive; Name : String);
+   --  you can specify a name for the indicated variable.
+   --  this has no effect on how the problem is solved.
+
+   function Get_Var_Name
+     (Program : Linear_Program; Index : Positive) return String;
+
+   procedure Set_Constraint_Name
+     (Program : in out Linear_Program; Index : Positive; Name : String);
+   --  you can specify a name for the indicated Expr.
+   --  this has no effect on how the problem is solved.
+
+   function Get_Constraint_Name
+     (Program : Linear_Program; Index : Positive) return String;
+
+   procedure Clear (Program : in out Linear_Program);
+   --  clears constraints (including bounds) and objects
+
+   procedure Clear_Constraint
+     (Program : in out Linear_Program; Index : Positive);
+   --  also clears out the cosntraint's bounds
+
+   procedure Reactivate_Constraint
+     (Program : in out Linear_Program; Index : Positive);
+
+   procedure Clear_Objective (Program : in out Linear_Program);
+   --  sets objective coefficients to 0
+
+   package Optional_Coeffs is new Functional.Option (T => Floating_Coeff);
+   subtype Maybe_Coeff is Optional_Coeffs.Option;
+   function Some_Coeff (Value : Floating_Coeff) return Maybe_Coeff
+   renames Optional_Coeffs.New_Some;
+
+   function "=" (Scalar : Floating_Coeff; Expr : Expression) return Constraint;
+
+   function "=" (Expr : Expression; Scalar : Floating_Coeff) return Constraint;
+
+   function "<="
+     (Lower_Bound : Floating_Coeff; Expr : Expression) return Constraint;
+
+   function "<="
+     (Expr : Expression; Upper_Bound : Floating_Coeff) return Constraint;
+
+   function ">="
+     (Upper_Bound : Floating_Coeff; Expr : Expression) return Constraint;
+
+   function ">="
+     (Expr : Expression; Lower_Bound : Floating_Coeff) return Constraint;
+
+   function "<="
+     (Lower_Bound : Floating_Coeff; Constr : Constraint) return Constraint;
+
+   function "<="
+     (Constr : Constraint; Upper_Bound : Floating_Coeff) return Constraint;
+
+   function ">="
+     (Constr : Constraint; Lower_Bound : Floating_Coeff) return Constraint;
+
+   function ">="
+     (Upper_Bound : Floating_Coeff; Constr : Constraint) return Constraint;
+
+   procedure Set_Constraint
+     (Program : in out Linear_Program; Index : Positive; Constr : Constraint);
+
+   procedure Set_Constraint
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Dense_Coefficients       : Expression'Class;
+      Lower_Bound, Upper_Bound : Maybe_Coeff);
+   --  overwrites any existing Expr
+
+   procedure Set_Coefficient
+     (Program  : in out Linear_Program;
+      Row, Col : Positive;
+      Value    : Floating_Coeff);
+   --  overwrites any existing coefficient
+
+   type List_Of_Indices is array (Positive range <>) of Positive;
+
+   type List_Of_Coeffs is array (Positive range <>) of Floating_Coeff;
+
+   procedure Set_Coefficients
+     (Program    : in out Linear_Program;
+      Rows, Cols : List_Of_Indices;
+      Values     : List_Of_Coeffs);
+   --  overwrites any existing coefficients
+
+   procedure Bound_Constraint
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None);
+   --  sets bounds on the indicated Expr.
+   --  the default value, None, indicates that the Expr is unbounded.
+
+   procedure Bound_Variable
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None);
+   --  sets bounds on the indicated variable.
+   --  the default value, None, indicates that the variable is unbounded.
+
+   procedure Free_Constraint
+     (Program      : in out Linear_Program;
+      Index        : Positive;
+      Above, Below : Boolean := True);
+   --  clears lower and/or upper bounds on the indicated Expr.
+   --  the default is to free both sides of the constraints;
+   --  it is possible to free neither, though that would be strange.
+
+   procedure Free_Variable
+     (Program      : in out Linear_Program;
+      Index        : Positive;
+      Above, Below : Boolean := True);
+   --  clears lower and/or upper bounds on the indicated variable.
+   --  the default is to free both sides of the variables;
+   --  it is possible to free neither, though that would be strange.
+
+   procedure Set_Objective
+     (Program : in out Linear_Program; Dense_Coeffs : List_Of_Coeffs);
+   --  dense vector of coefficients
+
+   procedure Set_Objective
+     (Program       : in out Linear_Program;
+      Indices       : List_Of_Indices;
+      Sparse_Coeffs : List_Of_Coeffs);
+   --  sparse vector of indexed coefficients
+
+   procedure Make_Variable_Binary
+     (Program : in out Linear_Program; Index : Positive);
+   --  the MILP solver will treat the indexed variable as binary: that is,
+   --  it will only assume the values 0 or 1
+   procedure Make_Variable_Continuous
+     (Program : in out Linear_Program; Index : Positive);
+   --  the MILP solver will treat the indexed variable as continuous;
+   --  that is, it need not have an integer solution
+   procedure Make_Variable_Integer
+     (Program : in out Linear_Program; Index : Positive);
+   --  the MILP solver will treat the indexed variable as integer
+
+   type Solver_Record is interface;
+   --  Use Glpk for the glpk solver -- widely used, long history, very fast --
+   --  and Toy for a custom Ada solver that is best meant for demonstration
+
+   procedure Solve
+     (Solver : in out Solver_Record; Program : Linear_Program'Class)
+   is abstract;
+   --  raises an exception if the backend fails.
+
+   function Current_Solution (Solver : Solver_Record) return Floating_Coeff
+   is abstract;
+   --  returns the most recent solution to the objective function.
+   --  raises an exception if the program is not yet solved.
+
+   function Current_Vertex_At
+     (Solver : Solver_Record; Index : Positive) return Floating_Coeff
+   is abstract;
+   --  returns a value of the indexed variable
+   --  that corresponds to a vertex of the program's current solution.
+   --  raises an exception if the program is not yet solved.
+
+private
+
+   function Hash (Value : Positive) return Ada.Containers.Hash_Type
+   is (Ada.Containers.Hash_Type (Value));
+
+   package Floating_Coeff_Maps is new
+     Ada.Containers.Hashed_Maps
+       (Key_Type        => Positive,
+        Element_Type    => Floating_Coeff,
+        Equivalent_Keys => "=",
+        Hash            => Hash);
+   type Expression is new Floating_Coeff_Maps.Map with null record;
+
+   type Variable_Type is (Binary, Continuous, Integer);
+
+   type Variable is record
+      Name                     : UBString;
+      Lower_Bound, Upper_Bound : Maybe_Coeff;
+      Kind                     : Variable_Type;
+   end record;
+
+   package Variable_Vectors is new
+     Ada.Containers.Vectors (Index_Type => Positive, Element_Type => Variable);
+   subtype List_Of_Variables is Variable_Vectors.Vector;
+
+   type Constraint is record
+      Name                     : UBString;
+      Coefficients             : Expression;
+      Lower_Bound, Upper_Bound : Maybe_Coeff;
+      In_Use                   : Boolean;
+   end record;
+
+   package Constraint_Vectors is new
+     Ada.Containers.Vectors
+       (Index_Type   => Positive,
+        Element_Type => Constraint);
+   subtype List_Of_Constraints is Constraint_Vectors.Vector;
+
+   type Linear_Program is new Ada.Finalization.Controlled with record
+      Direction    : Problem_Direction;
+      Problem_Name : UBString;
+      Variables    : List_Of_Variables;
+      Constraints  : List_Of_Constraints;
+      Objective    : Expression;
+   end record;
+
+end Ada_LP;

@@ -1,0 +1,13 @@
+name = "ada_lp"
+description = "Ada bindings for GLPK"
+version = "0.1.0-dev"
+
+authors = ["John Perry"]
+maintainers = ["John Perry <devotus@yahoo.com>"]
+maintainers-logins = ["johnperry-math"]
+licenses = "CC-BY-SA-3.0"
+website = ""
+tags = ["ada", "glpk", "bindings", "linear", "programming"]
+
+[[depends-on]]
+functional = "^3.0.0"
