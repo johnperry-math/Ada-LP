@@ -3,7 +3,7 @@ pragma Ada_2022;
 pragma Warnings (Off, "no entities of ""Ada.Text_IO"" are referenced");
 with Ada.Text_IO;
 
-package body Ada_LP.Glpk is
+package body Ada_LP.Glpk_Solvers is
 
    pragma Warnings (Off, "package ""IO"" is not referenced");
    package IO renames Ada.Text_IO;
@@ -12,138 +12,9 @@ package body Ada_LP.Glpk is
    function To_UBString (Value : String) return UBString
    renames UBS.To_Unbounded_String;
 
-   overriding
-   function Current_Solution (Solver : Simplex) return Floating_Coeff
-   is (if Optional_Solver.Is_Some (Solver.Backend)
-       then Floating_Coeff (glpk_h.glp_get_obj_val (Solver.Backend.Value))
-       else
-         raise Snark
-           with
-             "Try solving the lineaA isr program first "
-             & "before requesting a current solution");
+   Snark : exception renames Solvers.Snark;
 
-   overriding
-   function Current_Vertex_At
-     (Solver : Simplex; Index : Positive) return Floating_Coeff
-   is
-      use all type C.int;
-   begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
-         if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
-            raise Invalid_Index with Index'Image;
-         end if;
-         return
-           Floating_Coeff
-             (glpk_h.glp_get_col_prim (Solver.Backend.Value, C.int (Index)));
-      else
-         raise Snark
-           with
-             "Try solving the linear program first "
-             & "before requesting a current solution";
-      end if;
-   end Current_Vertex_At;
-
-   overriding
-   function Current_Solution (Solver : Branch_And_Cut) return Floating_Coeff
-   is (if Optional_Solver.Is_Some (Solver.Backend)
-       then Floating_Coeff (glpk_h.glp_mip_obj_val (Solver.Backend.Value))
-       else
-         raise Snark
-           with
-             "Try solving the lineaA isr program first "
-             & "before requesting a current solution");
-
-   overriding
-   function Current_Vertex_At
-     (Solver : Branch_And_Cut; Index : Positive) return Floating_Coeff
-   is
-      use all type C.int;
-   begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
-         if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
-            raise Invalid_Index with Index'Image;
-         end if;
-         return
-           Floating_Coeff
-             (glpk_h.glp_mip_col_val (Solver.Backend.Value, C.int (Index)));
-      else
-         raise Snark
-           with
-             "Try solving the linear program first "
-             & "before requesting a current solution";
-      end if;
-   end Current_Vertex_At;
-
-   overriding
-   procedure Finalize (Solver : in out Simplex) is
-   begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
-         glpk_h.glp_delete_prob (Solver.Backend.Value);
-      end if;
-   end Finalize;
-
-   overriding
-   procedure Finalize (Solver : in out Branch_And_Cut) is
-   begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
-         glpk_h.glp_delete_prob (Solver.Backend.Value);
-      end if;
-   end Finalize;
-
-   procedure Setup_Simplex_Parameters
-     (Parameters : aliased in out glpk_h.glp_smcp; Options : Simplex) is
-   begin
-      glpk_h.glp_init_smcp (Parameters'Access);
-      case Options.Message_Level is
-         when Off     =>
-            Parameters.msg_lev := glpk_h.GLP_MSG_OFF;
-
-         when Err     =>
-            Parameters.msg_lev := glpk_h.GLP_MSG_ERR;
-
-         when On      =>
-            Parameters.msg_lev := glpk_h.GLP_MSG_ON;
-
-         when Verbose =>
-            Parameters.msg_lev := glpk_h.GLP_MSG_ALL;
-      end case;
-      case Options.Simplex_Method is
-         when Primal      =>
-            Parameters.meth := glpk_h.GLP_PRIMAL;
-
-         when Dual        =>
-            Parameters.meth := glpk_h.GLP_DUAL;
-
-         when Dual_Primal =>
-            Parameters.meth := glpk_h.GLP_DUALP;
-      end case;
-      if Options.Presolve then
-         Parameters.presolve := glpk_h.GLP_ON;
-      end if;
-      case Options.Pricing is
-         when Textbook                =>
-            Parameters.pricing := glpk_h.GLP_PT_STD;
-
-         when Projected_Steepest_Edge =>
-            Parameters.pricing := glpk_h.GLP_PT_PSE;
-      end case;
-      case Options.Ratio_Test is
-         when Textbook        =>
-            Parameters.r_test := glpk_h.GLP_RT_STD;
-
-         when Harris_Two_Pass =>
-            Parameters.r_test := glpk_h.GLP_RT_HAR;
-      end case;
-      Parameters.tol_bnd := Options.Primal_Tolerance;
-      Parameters.tol_dj := Options.Dual_Tolerance;
-      Parameters.tol_piv := Options.Pivot_Tolerance;
-      Parameters.obj_ll := Options.Objective_Lower_Limit;
-      Parameters.obj_ul := Options.Objective_Upper_Limit;
-      Parameters.it_lim := Options.Iteration_Limit;
-      Parameters.tm_lim := Options.Time_Limit_Millis;
-      Parameters.out_frq := Options.Output_Frequency;
-      Parameters.out_dly := Options.Output_Delay;
-   end Setup_Simplex_Parameters;
+   -----------------------------------------------------------------------
 
    procedure Add_Rows
      (Program : Linear_Program'Class; Problem : access glpk_h.glp_prob)
@@ -153,7 +24,7 @@ package body Ada_LP.Glpk is
       Stuff_Added : C.int;
       use all type C.double;
    begin
-      --  set up the constraints, which are rows in glpk
+      --  set up the constraints, which are rows in Glpk_Solvers
       Stuff_Added :=
         glpk_h.glp_add_rows (Problem, C.int (Program.Num_Constraints));
       for Ith in 1 .. Program.Num_Constraints loop
@@ -270,50 +141,118 @@ package body Ada_LP.Glpk is
 
    function Glpk_Status (Code : C.int) return Solution_Status
    is (case Code is
-         when 0                  => Solution_Status'(State => Optimal),
+         when 0                  => Solution_Status'(State => Solvers.Optimal),
 
          when glpk_h.GLP_EBOUND  =>
            Solution_Status'
-             (State => Failure, Message => To_UBString ("Incorrect bounds")),
+             (State   => Solvers.Failure,
+              Message => To_UBString ("Incorrect bounds")),
 
          when glpk_h.GLP_EROOT   =>
            Solution_Status'
-             (State   => Failure,
+             (State   => Solvers.Failure,
               Message =>
                 To_UBString ("Optimal basis for LP relaxation not provided")),
 
          when glpk_h.GLP_ENOPFS  =>
            Solution_Status'
-             (State   => None,
+             (State   => Solvers.None,
               Message => To_UBString ("No primal feasible solution")),
 
          when glpk_h.GLP_ENODFS  =>
            Solution_Status'
-             (State   => None,
+             (State   => Solvers.None,
               Message => To_UBString ("No dual feasible solution")),
 
          when glpk_h.GLP_EFAIL   =>
            Solution_Status'
-             (State => Failure, Message => To_UBString ("Solver failure")),
+             (State   => Solvers.Failure,
+              Message => To_UBString ("Solver failure")),
 
          when glpk_h.GLP_EMIPGAP =>
            Solution_Status'
-             (State   => Suboptimal,
+             (State   => Solvers.Suboptimal,
               Message => To_UBString ("Relative MIP gap tolerance reached")),
 
          when glpk_h.GLP_ETMLIM  =>
            Solution_Status'
-             (State   => Failure,
+             (State   => Solvers.Failure,
               Message => To_UBString ("Time limit exceeded")),
 
          when glpk_h.GLP_ESTOP   =>
            Solution_Status'
-             (State   => Failure,
+             (State   => Solvers.Failure,
               Message => To_UBString ("Premature termination by application")),
 
          when others             =>
            Solution_Status'
-             (State => Failure, Message => To_UBString ("Unknown error")));
+             (State   => Solvers.Failure,
+              Message => To_UBString ("Unknown error")));
+
+   -----------------------------------------------------------------------
+
+   overriding
+   procedure Finalize (Solver : in out Simplex) is
+   begin
+      if Optional_Solver.Is_Some (Solver.Backend) then
+         glpk_h.glp_delete_prob (Solver.Backend.Value);
+      end if;
+   end Finalize;
+
+   procedure Setup_Simplex_Parameters
+     (Parameters : aliased in out glpk_h.glp_smcp; Options : Simplex) is
+   begin
+      glpk_h.glp_init_smcp (Parameters'Access);
+      case Options.Message_Level is
+         when Off     =>
+            Parameters.msg_lev := glpk_h.GLP_MSG_OFF;
+
+         when Err     =>
+            Parameters.msg_lev := glpk_h.GLP_MSG_ERR;
+
+         when On      =>
+            Parameters.msg_lev := glpk_h.GLP_MSG_ON;
+
+         when Verbose =>
+            Parameters.msg_lev := glpk_h.GLP_MSG_ALL;
+      end case;
+      case Options.Simplex_Method is
+         when Primal      =>
+            Parameters.meth := glpk_h.GLP_PRIMAL;
+
+         when Dual        =>
+            Parameters.meth := glpk_h.GLP_DUAL;
+
+         when Dual_Primal =>
+            Parameters.meth := glpk_h.GLP_DUALP;
+      end case;
+      if Options.Presolve then
+         Parameters.presolve := glpk_h.GLP_ON;
+      end if;
+      case Options.Pricing is
+         when Textbook                =>
+            Parameters.pricing := glpk_h.GLP_PT_STD;
+
+         when Projected_Steepest_Edge =>
+            Parameters.pricing := glpk_h.GLP_PT_PSE;
+      end case;
+      case Options.Ratio_Test is
+         when Textbook        =>
+            Parameters.r_test := glpk_h.GLP_RT_STD;
+
+         when Harris_Two_Pass =>
+            Parameters.r_test := glpk_h.GLP_RT_HAR;
+      end case;
+      Parameters.tol_bnd := Options.Primal_Tolerance;
+      Parameters.tol_dj := Options.Dual_Tolerance;
+      Parameters.tol_piv := Options.Pivot_Tolerance;
+      Parameters.obj_ll := Options.Objective_Lower_Limit;
+      Parameters.obj_ul := Options.Objective_Upper_Limit;
+      Parameters.it_lim := Options.Iteration_Limit;
+      Parameters.tm_lim := Options.Time_Limit_Millis;
+      Parameters.out_frq := Options.Output_Frequency;
+      Parameters.out_dly := Options.Output_Delay;
+   end Setup_Simplex_Parameters;
 
    overriding
    procedure Solve
@@ -344,6 +283,78 @@ package body Ada_LP.Glpk is
       Result := Glpk_Status (glpk_h.glp_simplex (Problem, Parameters'Access));
 
    end Solve;
+
+   overriding
+   function Current_Solution (Solver : Simplex) return Floating_Coeff
+   is (if Optional_Solver.Is_Some (Solver.Backend)
+       then Floating_Coeff (glpk_h.glp_get_obj_val (Solver.Backend.Value))
+       else
+         raise Snark
+           with
+             "Try solving the lineaA isr program first "
+             & "before requesting a current solution");
+
+   overriding
+   function Current_Vertex_At
+     (Solver : Simplex; Index : Positive) return Floating_Coeff
+   is
+      use all type C.int;
+   begin
+      if Optional_Solver.Is_Some (Solver.Backend) then
+         if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
+            raise Invalid_Index with Index'Image;
+         end if;
+         return
+           Floating_Coeff
+             (glpk_h.glp_get_col_prim (Solver.Backend.Value, C.int (Index)));
+      else
+         raise Snark
+           with
+             "Try solving the linear program first "
+             & "before requesting a current solution";
+      end if;
+   end Current_Vertex_At;
+
+   -----------------------------------------------------------------------
+
+   overriding
+   procedure Finalize (Solver : in out Branch_And_Cut) is
+   begin
+      if Optional_Solver.Is_Some (Solver.Backend) then
+         glpk_h.glp_delete_prob (Solver.Backend.Value);
+      end if;
+   end Finalize;
+
+   overriding
+   function Current_Solution (Solver : Branch_And_Cut) return Floating_Coeff
+   is (if Optional_Solver.Is_Some (Solver.Backend)
+       then Floating_Coeff (glpk_h.glp_mip_obj_val (Solver.Backend.Value))
+       else
+         raise Snark
+           with
+             "Try solving the lineaA isr program first "
+             & "before requesting a current solution");
+
+   overriding
+   function Current_Vertex_At
+     (Solver : Branch_And_Cut; Index : Positive) return Floating_Coeff
+   is
+      use all type C.int;
+   begin
+      if Optional_Solver.Is_Some (Solver.Backend) then
+         if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
+            raise Invalid_Index with Index'Image;
+         end if;
+         return
+           Floating_Coeff
+             (glpk_h.glp_mip_col_val (Solver.Backend.Value, C.int (Index)));
+      else
+         raise Snark
+           with
+             "Try solving the linear program first "
+             & "before requesting a current solution";
+      end if;
+   end Current_Vertex_At;
 
    procedure Setup_Branch_And_Cut_Parameters
      (Parameters : aliased in out glpk_h.glp_iocp; Options : Branch_And_Cut) is
@@ -486,4 +497,4 @@ package body Ada_LP.Glpk is
       Result := Glpk_Status (glpk_h.glp_intopt (Problem, Parameters'Access));
    end Solve;
 
-end Ada_LP.Glpk;
+end Ada_LP.Glpk_Solvers;

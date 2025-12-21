@@ -5,20 +5,31 @@ with Interfaces.C;
 --  C interface
 with glpk_h;
 
+--  solver interface
+with Ada_LP.Abstract_Solvers;
+
+-----------------------------------------------------------------------
+
 --  @summary
---  Types and routines to solve linear programs using glpk,
+--  Types and routines to solve linear programs using Glpk_Solvers,
 --  the gnu linear programming toolkit.
 --
 --  @description
---  This package provides a thick binding between Ada and glpk.
+--  This package provides a thick binding between Ada and Glpk_Solvers.
 --  Clients can specify constraints in a natural mathematical format
 --  that looks exactly like inequalities.
 --  Warm-starting the solver is also allowed.
 
 generic
-package Ada_LP.Glpk is
+package Ada_LP.Glpk_Solvers is
 
    package C renames Interfaces.C;
+
+   package Solvers is new Ada_LP.Abstract_Solvers;
+   subtype Solution_Status is Solvers.Solution_Status;
+   subtype Solver_Record is Solvers.Solver_Record;
+
+   -----------------------------------------------------------------------
 
    --  level of verbosity
    --  @value Off no output
@@ -50,7 +61,7 @@ package Ada_LP.Glpk is
    package Optional_Solver is new Functional.Option (T => Solver_Access);
    subtype Maybe_Solver is Optional_Solver.Option;
 
-   --  glpk solver options for the simplex algorithm;
+   --  Glpk_Solvers solver options for the simplex algorithm;
    --  for details on fields of enumeration type,
    --  see the enumeration's documentation
    type Simplex_Options is abstract
@@ -93,7 +104,7 @@ package Ada_LP.Glpk is
       --  set to False when you want to warm start from a previous solution
    end record;
 
-   --  glpk simplex solver
+   --  Glpk_Solvers simplex solver
    type Simplex is new Simplex_Options with private;
 
    overriding
@@ -111,6 +122,8 @@ package Ada_LP.Glpk is
    overriding
    function Current_Vertex_At
      (Solver : Simplex; Index : Positive) return Floating_Coeff;
+
+   -----------------------------------------------------------------------
 
    --  branching technique option
    --  @value First_Fractional first fractional variable
@@ -139,7 +152,7 @@ package Ada_LP.Glpk is
    --  @value All_Levels perform preprocessing at all levels
    type Glpk_Preprocessing_Technique_Option is (None, Root_Only, All_Levels);
 
-   --  glpk solver options for the branch-and-cut algorithm;
+   --  Glpk_Solvers solver options for the branch-and-cut algorithm;
    --  for details on fields of enumeration type,
    --  see the enumeration's documentation
    type Branch_And_Cut_Options is abstract
@@ -189,7 +202,7 @@ package Ada_LP.Glpk is
       --  used only if presolver is enabled
    end record;
 
-   --  glpk branch-and-cut solver
+   --  Glpk_Solvers branch-and-cut solver
    type Branch_And_Cut is new Branch_And_Cut_Options with private;
 
    overriding
@@ -208,14 +221,20 @@ package Ada_LP.Glpk is
    function Current_Vertex_At
      (Solver : Branch_And_Cut; Index : Positive) return Floating_Coeff;
 
+   -----------------------------------------------------------------------
+
 private
+
+   -----------------------------------------------------------------------
 
    type Simplex is new Simplex_Options with record
       Backend : Maybe_Solver := Optional_Solver.None;
    end record;
 
+   -----------------------------------------------------------------------
+
    type Branch_And_Cut is new Branch_And_Cut_Options with record
       Backend : Maybe_Solver := Optional_Solver.None;
    end record;
 
-end Ada_LP.Glpk;
+end Ada_LP.Glpk_Solvers;

@@ -9,6 +9,8 @@ with Ada.Strings.Unbounded;
 --  external dependencies
 with Functional.Option;
 
+-----------------------------------------------------------------------
+
 --  @summary
 --  Linear programming solvers and utilities for, and sometimes in, Ada.
 --
@@ -25,14 +27,32 @@ generic
      function "*" (Left, Right : Floating_Coeff) return Floating_Coeff is <>;
 package Ada_LP is
 
+   -----------------------------------------------------------------------
+
    subtype Controlled is Ada.Finalization.Controlled;
    subtype UBString is Ada.Strings.Unbounded.Unbounded_String;
+
+   package Optional_Coeffs is new Functional.Option (T => Floating_Coeff);
+   subtype Maybe_Coeff is Optional_Coeffs.Option;
+   function Some_Coeff (Value : Floating_Coeff) return Maybe_Coeff
+   renames Optional_Coeffs.New_Some;
+
+   -----------------------------------------------------------------------
 
    type Problem_Direction is (Minimization, Maximization);
    --  whether you want to miminize or maximize the objective function
 
    type Expression is tagged private;
    --  a linear expression; e.g., 2x + 4y -z
+
+   function "*"
+     (Coefficient : Floating_Coeff; Expr : Expression) return Expression;
+   --  @return the scalar multiple of Expr
+
+   function "+" (Left, Right : Expression) return Expression;
+   --  @return the sum of Left and Right
+
+   -----------------------------------------------------------------------
 
    type Lower_Bounded_Constraint is private;
    --  an Expression with lower bounds
@@ -47,10 +67,7 @@ package Ada_LP is
    --  an Expression with lower and upper bounds, as well as a name,
    --  ready to be added to a linear program
 
-   function "*"
-     (Coefficient : Floating_Coeff; Expr : Expression) return Expression;
-
-   function "+" (Left, Right : Expression) return Expression;
+   -----------------------------------------------------------------------
 
    type Linear_Program is new Ada.Finalization.Controlled with private
    with Constant_Indexing => Variable_Expression;
@@ -73,13 +90,27 @@ package Ada_LP is
    --  initially there are no constraints, no variables, no objective function.
    --  see also Clear, but this does a bit more.
 
-   function Num_Vars (Program : Linear_Program) return Natural;
+   procedure Set_Name (Program : in out Linear_Program; Name : String);
+   --  you can specify a name for the linear program.
+   --  this has no effect on how the problem is solved.
 
-   function Num_Constraints (Program : Linear_Program) return Natural;
+   function Get_Name (Program : Linear_Program) return String;
+
+   procedure Set_Direction
+     (Program : in out Linear_Program; Direction : Problem_Direction);
+   --  specifies whether the program seeks to minimize or maximize
+   --  the objective function.
+
+   procedure Clear_Objective (Program : in out Linear_Program);
+   --  sets objective coefficients to 0
 
    Invalid_Index : exception;
    --  raised whenever a client attempts to reference
    --  an invalid variable or constraint
+
+   -----------------------------------------------------------------------
+
+   function Num_Vars (Program : Linear_Program) return Natural;
 
    function Variable_Expression
      (Program : Linear_Program; Index : Positive) return Expression'Class;
@@ -99,6 +130,59 @@ package Ada_LP is
      (Program : in out Linear_Program; Name : String; Index : out Positive);
    --  @param Index references the new variable in the Program
    --  @exception Preexisting if the variable name already exists
+
+   procedure Set_Var_Name
+     (Program : in out Linear_Program; Index : Positive; Name : String);
+   --  you can specify a name for the indicated variable.
+   --  this has no effect on how the problem is solved.
+
+   function Get_Var_Name
+     (Program : Linear_Program; Index : Positive) return String;
+   --  @exception Invalid_Index if you haven't added this many variables yet
+
+   procedure Bound_Variable
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None);
+   --  sets bounds on the indexed variable;
+   --  a value of None indicates that the variable is unbounded
+   --  in that direction
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
+
+   procedure Free_Variable
+     (Program      : in out Linear_Program;
+      Index        : Positive;
+      Above, Below : Boolean := True);
+   --  clears lower and/or upper bounds on the indicated variable;
+   --  the default is to free both bounds;
+   --  it is possible to free neither, though that would be strange
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
+
+   procedure Make_Variable_Binary
+     (Program : in out Linear_Program; Index : Positive);
+   --  the MILP solver will treat the indexed variable as binary: that is,
+   --  it will only assume the values 0 or 1
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
+
+   procedure Make_Variable_Continuous
+     (Program : in out Linear_Program; Index : Positive);
+   --  the MILP solver will treat the indexed variable as continuous;
+   --  that is, it need not have an integer solution
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
+
+   procedure Make_Variable_Integer
+     (Program : in out Linear_Program; Index : Positive);
+   --  the MILP solver will treat the indexed variable as integer
+   --  @exception Invalid_Index if you try to index a variable
+   --     beyond the number already added
+
+   -----------------------------------------------------------------------
+
+   function Num_Constraints (Program : Linear_Program) return Natural;
 
    procedure Add_Constraint
      (Program : in out Linear_Program; Constr : Constraint);
@@ -123,30 +207,23 @@ package Ada_LP is
    --  @param Index references the new constraint in the Program
    --  @exception Preexisting if the constraint name already exists
 
-   procedure Set_Name (Program : in out Linear_Program; Name : String);
-   --  you can specify a name for the linear program.
-   --  this has no effect on how the problem is solved.
-
-   function Get_Name (Program : Linear_Program) return String;
-
-   procedure Set_Direction
-     (Program : in out Linear_Program; Direction : Problem_Direction);
-   --  specifies whether the program seeks to minimize or maximize
-   --  the objective function.
-
-   procedure Set_Var_Name
-     (Program : in out Linear_Program; Index : Positive; Name : String);
-   --  you can specify a name for the indicated variable.
-   --  this has no effect on how the problem is solved.
-
-   function Get_Var_Name
-     (Program : Linear_Program; Index : Positive) return String;
-   --  @exception Invalid_Index if you haven't added this many variables yet
-
    procedure Set_Constraint_Name
      (Program : in out Linear_Program; Index : Positive; Name : String);
    --  you can specify a name for the indicated Expr.
    --  this has no effect on how the problem is solved.
+
+   procedure Set_Constraint
+     (Program : in out Linear_Program; Index : Positive; Constr : Constraint);
+   --  overwrites any existing Expr
+   --  @exception Invalid_Index if you haven't added this many variables yet
+
+   procedure Set_Constraint
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Dense_Coefficients       : Expression'Class;
+      Lower_Bound, Upper_Bound : Maybe_Coeff);
+   --  overwrites any existing Expr
+   --  @exception Invalid_Index if you haven't added this many variables yet
 
    function Get_Constraint_Name
      (Program : Linear_Program; Index : Positive) return String;
@@ -164,13 +241,7 @@ package Ada_LP is
      (Program : in out Linear_Program; Index : Positive);
    --  @exception Invalid_Index if you haven't added this many variables yet
 
-   procedure Clear_Objective (Program : in out Linear_Program);
-   --  sets objective coefficients to 0
-
-   package Optional_Coeffs is new Functional.Option (T => Floating_Coeff);
-   subtype Maybe_Coeff is Optional_Coeffs.Option;
-   function Some_Coeff (Value : Floating_Coeff) return Maybe_Coeff
-   renames Optional_Coeffs.New_Some;
+   -----------------------------------------------------------------------
 
    function "="
      (Scalar : Floating_Coeff; Expr : Expression)
@@ -196,6 +267,8 @@ package Ada_LP is
      (Expr : Expression; Bound : Floating_Coeff)
       return Lower_Bounded_Constraint;
 
+   -----------------------------------------------------------------------
+
    function "<="
      (Bound : Floating_Coeff; Constr : Upper_Bounded_Constraint)
       return Double_Bounded_Constraint;
@@ -212,6 +285,8 @@ package Ada_LP is
      (Bound : Floating_Coeff; Constr : Lower_Bounded_Constraint)
       return Double_Bounded_Constraint;
 
+   -----------------------------------------------------------------------
+
    function To_Constraint
      (Expr : Expression; Name : String := "unknown") return Constraint;
 
@@ -227,18 +302,7 @@ package Ada_LP is
      (Constr : Double_Bounded_Constraint; Name : String := "unknown")
       return Constraint;
 
-   procedure Set_Constraint
-     (Program : in out Linear_Program; Index : Positive; Constr : Constraint);
-   --  overwrites any existing Expr
-   --  @exception Invalid_Index if you haven't added this many variables yet
-
-   procedure Set_Constraint
-     (Program                  : in out Linear_Program;
-      Index                    : Positive;
-      Dense_Coefficients       : Expression'Class;
-      Lower_Bound, Upper_Bound : Maybe_Coeff);
-   --  overwrites any existing Expr
-   --  @exception Invalid_Index if you haven't added this many variables yet
+   -----------------------------------------------------------------------
 
    procedure Set_Coefficient
      (Program                 : in out Linear_Program;
@@ -251,6 +315,9 @@ package Ada_LP is
    type List_Of_Indices is array (Positive range <>) of Positive;
 
    type List_Of_Coeffs is array (Positive range <>) of Floating_Coeff;
+
+   Inconsistent_Lengths : exception;
+   --  used when data fed to Set_Coefficients does not line up
 
    procedure Set_Coefficients
      (Program                     : in out Linear_Program;
@@ -272,16 +339,6 @@ package Ada_LP is
    --  @exception Invalid_Index if you try to index a constraint
    --     beyond the number already added
 
-   procedure Bound_Variable
-     (Program                  : in out Linear_Program;
-      Index                    : Positive;
-      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None);
-   --  sets bounds on the indexed variable;
-   --  a value of None indicates that the variable is unbounded
-   --  in that direction
-   --  @exception Invalid_Index if you try to index a variable
-   --     beyond the number already added
-
    procedure Free_Constraint
      (Program      : in out Linear_Program;
       Index        : Positive;
@@ -292,15 +349,7 @@ package Ada_LP is
    --  @exception Invalid_Index if you try to index a constraint
    --     beyond the number already added
 
-   procedure Free_Variable
-     (Program      : in out Linear_Program;
-      Index        : Positive;
-      Above, Below : Boolean := True);
-   --  clears lower and/or upper bounds on the indicated variable;
-   --  the default is to free both bounds;
-   --  it is possible to free neither, though that would be strange
-   --  @exception Invalid_Index if you try to index a variable
-   --     beyond the number already added
+   -----------------------------------------------------------------------
 
    procedure Set_Objective
      (Program : in out Linear_Program; Dense_Coeffs : List_Of_Coeffs);
@@ -316,70 +365,11 @@ package Ada_LP is
    --  @exception Invalid_Index if you try to index a variable
    --     beyond the number already added
 
-   procedure Make_Variable_Binary
-     (Program : in out Linear_Program; Index : Positive);
-   --  the MILP solver will treat the indexed variable as binary: that is,
-   --  it will only assume the values 0 or 1
-   --  @exception Invalid_Index if you try to index a variable
-   --     beyond the number already added
-
-   procedure Make_Variable_Continuous
-     (Program : in out Linear_Program; Index : Positive);
-   --  the MILP solver will treat the indexed variable as continuous;
-   --  that is, it need not have an integer solution
-   --  @exception Invalid_Index if you try to index a variable
-   --     beyond the number already added
-
-   procedure Make_Variable_Integer
-     (Program : in out Linear_Program; Index : Positive);
-   --  the MILP solver will treat the indexed variable as integer
-   --  @exception Invalid_Index if you try to index a variable
-   --     beyond the number already added
-
-   type Solver_Record is interface;
-   --  Use Glpk for the glpk solver -- widely used, long history, very fast --
-   --  and Toy for a custom Ada solver that is best meant for demonstration
-
-   type Solution_Variant is (Optimal, Suboptimal, None, Failure);
-   type Solution_Status (State : Solution_Variant := None) is record
-      case State is
-         when Optimal =>
-            null;
-
-         when others =>
-            Message : UBString;
-      end case;
-   end record;
-
-   procedure Solve
-     (Solver  : in out Solver_Record;
-      Program : Linear_Program'Class;
-      Result  : out Solution_Status)
-   is abstract;
-   --  @param Result check this upon return, as the solver may terminate:
-   --     - with a suboptimal value,
-   --     - after having determined that there is no solution, or even
-   --     - in a failed state
-
-   Snark : exception;
-   --  a snarky exception: you did something you shouldn't have,
-   --  and you should have known better!
-
-   function Current_Solution (Solver : Solver_Record) return Floating_Coeff
-   is abstract;
-   --  @return the most recent solution to the objective function
-   --  @exception Snark if the program is not yet solved
-
-   function Current_Vertex_At
-     (Solver : Solver_Record; Index : Positive) return Floating_Coeff
-   is abstract;
-   --  @return a value of the indexed variable
-   --  that corresponds to a vertex of the program's current solution
-   --  @exception Snark if the program is not yet solved
-   --  @exception Invalid_Index if you try to index a variable
-   --     beyond the number already added
+   -----------------------------------------------------------------------
 
 private
+
+   -----------------------------------------------------------------------
 
    function Hash (Value : Positive) return Ada.Containers.Hash_Type
    is (Ada.Containers.Hash_Type (Value));
@@ -392,6 +382,8 @@ private
         Hash            => Hash);
    type Expression is new Floating_Coeff_Maps.Map with null record;
 
+   -----------------------------------------------------------------------
+
    type Variable_Type is (Binary, Continuous, Integer);
 
    type Variable is record
@@ -403,6 +395,8 @@ private
    package Variable_Vectors is new
      Ada.Containers.Vectors (Index_Type => Positive, Element_Type => Variable);
    subtype List_Of_Variables is Variable_Vectors.Vector;
+
+   -----------------------------------------------------------------------
 
    type Constraint is record
       Name                     : UBString;
@@ -429,6 +423,8 @@ private
       Coefficients             : Expression;
       Lower_Bound, Upper_Bound : Floating_Coeff;
    end record;
+
+   -----------------------------------------------------------------------
 
    package Constraint_Vectors is new
      Ada.Containers.Vectors

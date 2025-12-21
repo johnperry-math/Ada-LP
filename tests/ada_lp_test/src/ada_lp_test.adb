@@ -3,7 +3,7 @@ pragma Ada_2022;
 with Ada.Text_IO;
 
 with Ada_LP;
-with Ada_LP.Glpk;
+with Ada_LP.Glpk_Solvers;
 
 procedure Ada_Lp_Test is
 
@@ -12,7 +12,8 @@ procedure Ada_Lp_Test is
    package Linear_Programs is new Ada_LP (FLoating_Coeff => Float);
    use all type Linear_Programs.Expression;
 
-   package Glpk_Solvers is new Linear_Programs.Glpk;
+   package Glpk_Solvers is new Linear_Programs.Glpk_Solvers;
+   package Solvers renames Glpk_Solvers.Solvers;
 
    package Optional_Coeffs renames Linear_Programs.Optional_Coeffs;
    subtype Maybe_Coeff is Linear_Programs.Maybe_Coeff;
@@ -24,8 +25,8 @@ procedure Ada_Lp_Test is
    Glpk_Simplex        : Glpk_Solvers.Simplex;
    Glpk_Branch_And_Cut : Glpk_Solvers.Branch_And_Cut;
 
-   Status : Linear_Programs.Solution_Status;
-   use all type Linear_Programs.Solution_Variant;
+   Status : Glpk_Solvers.Solution_Status;
+   use all type Solvers.Solution_Variant;
 
 begin
    Glpk_Simplex.Message_Level := Glpk_Solvers.Off;
@@ -65,7 +66,7 @@ begin
 
    Glpk_Simplex.Solve (Program, Status);
 
-   if Status.State /= Linear_Programs.Optimal then
+   if Status.State /= Optimal then
       IO.Put_Line
         ("Solution is either suboptimal or erroneous; do not trust it!");
    end if;
@@ -82,7 +83,7 @@ begin
    end loop;
    Glpk_Branch_And_Cut.Solve (Program, Status);
 
-   if Status.State /= Linear_Programs.Optimal then
+   if Status.State /= Optimal then
       IO.Put_Line
         ("Solution is either suboptimal or erroneous; do not trust it!");
    end if;

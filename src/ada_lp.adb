@@ -9,6 +9,8 @@ package body Ada_LP is
    pragma Warnings (Off, "package ""IO"" is not referenced");
    package IO renames Ada.Text_IO;
 
+   -----------------------------------------------------------------------
+
    use all type UBString;
    function To_UBString (Value : String) return UBString
    renames Ada.Strings.Unbounded.To_Unbounded_String;
@@ -19,8 +21,20 @@ package body Ada_LP is
    function Trimmed (Padded : String) return String
    is (Ada.Strings.Fixed.Trim (Padded, Ada.Strings.Both));
 
+   -----------------------------------------------------------------------
+
    Constraints_String : constant String := "constraints";
    Variables_String   : constant String := "variables";
+
+   procedure Verify_Index (Index, Limit : Positive; Index_Type : String) is
+   begin
+      if Index > Limit then
+         raise Invalid_Index
+           with "there are only" & Limit'Image & " " & Index_Type;
+      end if;
+   end Verify_Index;
+
+   -----------------------------------------------------------------------
 
    overriding
    procedure Initialize (Program : in out Linear_Program) is
@@ -38,11 +52,61 @@ package body Ada_LP is
       Program.Variables.Clear;
    end Clear;
 
+   procedure Set_Objective
+     (Program       : in out Linear_Program;
+      Indices       : List_Of_Indices;
+      Sparse_Coeffs : List_Of_Coeffs) is
+   begin
+      for Index of Indices loop
+         Verify_Index (Index, Program.Num_Vars, Variables_String);
+      end loop;
+      for Ith in Indices'Range loop
+         Program.Objective.Include (Indices (Ith), Sparse_Coeffs (Ith));
+      end loop;
+   end Set_Objective;
+
+   procedure Clear_Objective (Program : in out Linear_Program) is
+   begin
+      Program.Objective.Clear;
+   end Clear_Objective;
+
+   procedure Set_Name (Program : in out Linear_Program; Name : String) is
+   begin
+      Program.Problem_Name := To_UBString (Name);
+   end Set_Name;
+
+   function Get_Name (Program : Linear_Program) return String
+   is (To_String (Program.Problem_Name));
+
+   procedure Set_Direction
+     (Program : in out Linear_Program; Direction : Problem_Direction) is
+   begin
+      Program.Direction := Direction;
+   end Set_Direction;
+
+   procedure Set_Objective
+     (Program : in out Linear_Program; Dense_Coeffs : List_Of_Coeffs) is
+   begin
+      Verify_Index (Dense_Coeffs'Last, Program.Num_Vars, Variables_String);
+      for Ith in Dense_Coeffs'Range loop
+         Program.Objective.Include (Ith, Dense_Coeffs (Ith));
+      end loop;
+   end Set_Objective;
+
+   -----------------------------------------------------------------------
+
    function Num_Vars (Program : Linear_Program) return Natural
    is (Natural (Program.Variables.Length));
 
-   function Num_Constraints (Program : Linear_Program) return Natural
-   is (Natural (Program.Constraints.Length));
+   function Variable_Expression
+     (Program : Linear_Program; Index : Positive) return Expression'Class
+   is
+      Result : Expression;
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      Result.Include (Index, 1.0);
+      return Result;
+   end Variable_Expression;
 
    procedure Add_Variable (Program : in out Linear_Program) is
       Number : constant Positive := Natural (Program.Variables.Length) + 1;
@@ -90,6 +154,74 @@ package body Ada_LP is
             Upper_Bound => Optional_Coeffs.None,
             Kind        => Continuous));
    end Add_Variable;
+
+   procedure Set_Var_Name
+     (Program : in out Linear_Program; Index : Positive; Name : String) is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      Program.Variables (Index).Name := To_UBString (Name);
+   end Set_Var_Name;
+
+   function Get_Var_Name
+     (Program : Linear_Program; Index : Positive) return String is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      return To_String (Program.Variables (Index).Name);
+   end Get_Var_Name;
+
+   procedure Bound_Variable
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None) is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      if Optional_Coeffs.Is_Some (Lower_Bound) then
+         Program.Variables (Index).Lower_Bound := Lower_Bound;
+      end if;
+      if Optional_Coeffs.Is_Some (Upper_Bound) then
+         Program.Variables (Index).Upper_Bound := Upper_Bound;
+      end if;
+   end Bound_Variable;
+
+   procedure Free_Variable
+     (Program      : in out Linear_Program;
+      Index        : Positive;
+      Above, Below : Boolean := True) is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      if Above then
+         Program.Variables (Index).Upper_Bound := Optional_Coeffs.None;
+      end if;
+      if Below then
+         Program.Variables (Index).Lower_Bound := Optional_Coeffs.None;
+      end if;
+   end Free_Variable;
+
+   procedure Make_Variable_Binary
+     (Program : in out Linear_Program; Index : Positive) is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      Program.Variables (Index).Kind := Binary;
+   end Make_Variable_Binary;
+
+   procedure Make_Variable_Continuous
+     (Program : in out Linear_Program; Index : Positive) is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      Program.Variables (Index).Kind := Continuous;
+   end Make_Variable_Continuous;
+
+   procedure Make_Variable_Integer
+     (Program : in out Linear_Program; Index : Positive) is
+   begin
+      Verify_Index (Index, Program.Num_Vars, Variables_String);
+      Program.Variables (Index).Kind := Integer;
+   end Make_Variable_Integer;
+
+   -----------------------------------------------------------------------
+
+   function Num_Constraints (Program : Linear_Program) return Natural
+   is (Natural (Program.Constraints.Length));
 
    procedure Add_Constraint
      (Program : in out Linear_Program; Constr : Constraint)
@@ -144,41 +276,46 @@ package body Ada_LP is
       Program.Constraints (Number).In_Use := True;
    end Add_Constraint;
 
-   procedure Set_Name (Program : in out Linear_Program; Name : String) is
+   procedure Set_Constraint
+     (Program : in out Linear_Program; Index : Positive; Constr : Constraint)
+   is
    begin
-      Program.Problem_Name := To_UBString (Name);
-   end Set_Name;
+      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
+      Set_Constraint
+        (Program,
+         Index,
+         Constr.Coefficients,
+         Constr.Lower_Bound,
+         Constr.Upper_Bound);
+   end Set_Constraint;
 
-   function Get_Name (Program : Linear_Program) return String
-   is (To_String (Program.Problem_Name));
-
-   procedure Set_Direction
-     (Program : in out Linear_Program; Direction : Problem_Direction) is
+   procedure Set_Constraint
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Dense_Coefficients       : Expression'Class;
+      Lower_Bound, Upper_Bound : Maybe_Coeff)
+   is
+      Ith : Positive;
    begin
-      Program.Direction := Direction;
-   end Set_Direction;
-
-   procedure Verify_Index (Index, Limit : Positive; Index_Type : String) is
-   begin
-      if Index > Limit then
-         raise Invalid_Index
-           with "there are only" & Limit'Image & " " & Index_Type;
-      end if;
-   end Verify_Index;
-
-   procedure Set_Var_Name
-     (Program : in out Linear_Program; Index : Positive; Name : String) is
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      Program.Variables (Index).Name := To_UBString (Name);
-   end Set_Var_Name;
-
-   function Get_Var_Name
-     (Program : Linear_Program; Index : Positive) return String is
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      return To_String (Program.Variables (Index).Name);
-   end Get_Var_Name;
+      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
+      for Cursor in Dense_Coefficients.Iterate loop
+         Verify_Index
+           (Floating_Coeff_Maps.Key (Cursor),
+            Program.Num_Vars,
+            Variables_String);
+      end loop;
+      for Cursor in Dense_Coefficients.Iterate loop
+         Ith := Floating_Coeff_Maps.Key (Cursor);
+         Program.Constraints (Index).Coefficients.Include
+           (Ith, Dense_Coefficients (Ith));
+         if Optional_Coeffs.Is_Some (Lower_Bound) then
+            Program.Constraints (Index).Lower_Bound := Lower_Bound;
+         end if;
+         if Optional_Coeffs.Is_Some (Upper_Bound) then
+            Program.Constraints (Index).Upper_Bound := Upper_Bound;
+         end if;
+      end loop;
+   end Set_Constraint;
 
    function Get_Constraint_Name
      (Program : Linear_Program; Index : Positive) return String is
@@ -208,10 +345,35 @@ package body Ada_LP is
       Program.Constraints (Index).In_Use := True;
    end Reactivate_Constraint;
 
-   procedure Clear_Objective (Program : in out Linear_Program) is
+   procedure Bound_Constraint
+     (Program                  : in out Linear_Program;
+      Index                    : Positive;
+      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None) is
    begin
-      Program.Objective.Clear;
-   end Clear_Objective;
+      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
+      if Optional_Coeffs.Is_Some (Lower_Bound) then
+         Program.Constraints (Index).Lower_Bound := Lower_Bound;
+      end if;
+      if Optional_Coeffs.Is_Some (Upper_Bound) then
+         Program.Constraints (Index).Upper_Bound := Upper_Bound;
+      end if;
+   end Bound_Constraint;
+
+   procedure Free_Constraint
+     (Program      : in out Linear_Program;
+      Index        : Positive;
+      Above, Below : Boolean := True) is
+   begin
+      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
+      if Above then
+         Program.Constraints (Index).Upper_Bound := Optional_Coeffs.None;
+      end if;
+      if Below then
+         Program.Constraints (Index).Lower_Bound := Optional_Coeffs.None;
+      end if;
+   end Free_Constraint;
+
+   -----------------------------------------------------------------------
 
    function "*"
      (Coefficient : Floating_Coeff; Expr : Expression) return Expression
@@ -240,15 +402,7 @@ package body Ada_LP is
       return Result;
    end "+";
 
-   function Variable_Expression
-     (Program : Linear_Program; Index : Positive) return Expression'Class
-   is
-      Result : Expression;
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      Result.Include (Index, 1.0);
-      return Result;
-   end Variable_Expression;
+   -----------------------------------------------------------------------
 
    function "="
      (Scalar : Floating_Coeff; Expr : Expression)
@@ -308,6 +462,8 @@ package body Ada_LP is
        Upper_Bound  => Bound,
        Lower_Bound  => Constr.Lower_Bound);
 
+   -----------------------------------------------------------------------
+
    function To_Constraint
      (Expr : Expression; Name : String := "unknown") return Constraint
    is (Name         => To_UBString (Name),
@@ -343,46 +499,7 @@ package body Ada_LP is
        Upper_Bound  => Optional_Coeffs.New_Some (Constr.Upper_Bound),
        In_Use       => False);
 
-   procedure Set_Constraint
-     (Program : in out Linear_Program; Index : Positive; Constr : Constraint)
-   is
-   begin
-      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
-      Set_Constraint
-        (Program,
-         Index,
-         Constr.Coefficients,
-         Constr.Lower_Bound,
-         Constr.Upper_Bound);
-   end Set_Constraint;
-
-   procedure Set_Constraint
-     (Program                  : in out Linear_Program;
-      Index                    : Positive;
-      Dense_Coefficients       : Expression'Class;
-      Lower_Bound, Upper_Bound : Maybe_Coeff)
-   is
-      Ith : Positive;
-   begin
-      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
-      for Cursor in Dense_Coefficients.Iterate loop
-         Verify_Index
-           (Floating_Coeff_Maps.Key (Cursor),
-            Program.Num_Vars,
-            Variables_String);
-      end loop;
-      for Cursor in Dense_Coefficients.Iterate loop
-         Ith := Floating_Coeff_Maps.Key (Cursor);
-         Program.Constraints (Index).Coefficients.Include
-           (Ith, Dense_Coefficients (Ith));
-         if Optional_Coeffs.Is_Some (Lower_Bound) then
-            Program.Constraints (Index).Lower_Bound := Lower_Bound;
-         end if;
-         if Optional_Coeffs.Is_Some (Upper_Bound) then
-            Program.Constraints (Index).Upper_Bound := Upper_Bound;
-         end if;
-      end loop;
-   end Set_Constraint;
+   -----------------------------------------------------------------------
 
    procedure Set_Coefficient
      (Program                 : in out Linear_Program;
@@ -394,8 +511,6 @@ package body Ada_LP is
       Program.Constraints (Constr_Index).Coefficients.Include
         (Var_Index, Value);
    end Set_Coefficient;
-
-   Inconsistent_Lengths : exception;
 
    procedure Set_Coefficients
      (Program                     : in out Linear_Program;
@@ -426,104 +541,5 @@ package body Ada_LP is
            (Var_Indices (Ith), Values (Ith));
       end loop;
    end Set_Coefficients;
-
-   procedure Bound_Constraint
-     (Program                  : in out Linear_Program;
-      Index                    : Positive;
-      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None) is
-   begin
-      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
-      if Optional_Coeffs.Is_Some (Lower_Bound) then
-         Program.Constraints (Index).Lower_Bound := Lower_Bound;
-      end if;
-      if Optional_Coeffs.Is_Some (Upper_Bound) then
-         Program.Constraints (Index).Upper_Bound := Upper_Bound;
-      end if;
-   end Bound_Constraint;
-
-   procedure Bound_Variable
-     (Program                  : in out Linear_Program;
-      Index                    : Positive;
-      Lower_Bound, Upper_Bound : Maybe_Coeff := Optional_Coeffs.None) is
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      if Optional_Coeffs.Is_Some (Lower_Bound) then
-         Program.Variables (Index).Lower_Bound := Lower_Bound;
-      end if;
-      if Optional_Coeffs.Is_Some (Upper_Bound) then
-         Program.Variables (Index).Upper_Bound := Upper_Bound;
-      end if;
-   end Bound_Variable;
-
-   procedure Free_Constraint
-     (Program      : in out Linear_Program;
-      Index        : Positive;
-      Above, Below : Boolean := True) is
-   begin
-      Verify_Index (Index, Program.Num_Constraints, Constraints_String);
-      if Above then
-         Program.Constraints (Index).Upper_Bound := Optional_Coeffs.None;
-      end if;
-      if Below then
-         Program.Constraints (Index).Lower_Bound := Optional_Coeffs.None;
-      end if;
-   end Free_Constraint;
-
-   procedure Free_Variable
-     (Program      : in out Linear_Program;
-      Index        : Positive;
-      Above, Below : Boolean := True) is
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      if Above then
-         Program.Variables (Index).Upper_Bound := Optional_Coeffs.None;
-      end if;
-      if Below then
-         Program.Variables (Index).Lower_Bound := Optional_Coeffs.None;
-      end if;
-   end Free_Variable;
-
-   procedure Set_Objective
-     (Program : in out Linear_Program; Dense_Coeffs : List_Of_Coeffs) is
-   begin
-      Verify_Index (Dense_Coeffs'Last, Program.Num_Vars, Variables_String);
-      for Ith in Dense_Coeffs'Range loop
-         Program.Objective.Include (Ith, Dense_Coeffs (Ith));
-      end loop;
-   end Set_Objective;
-
-   procedure Set_Objective
-     (Program       : in out Linear_Program;
-      Indices       : List_Of_Indices;
-      Sparse_Coeffs : List_Of_Coeffs) is
-   begin
-      for Index of Indices loop
-         Verify_Index (Index, Program.Num_Vars, Variables_String);
-      end loop;
-      for Ith in Indices'Range loop
-         Program.Objective.Include (Indices (Ith), Sparse_Coeffs (Ith));
-      end loop;
-   end Set_Objective;
-
-   procedure Make_Variable_Binary
-     (Program : in out Linear_Program; Index : Positive) is
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      Program.Variables (Index).Kind := Binary;
-   end Make_Variable_Binary;
-
-   procedure Make_Variable_Continuous
-     (Program : in out Linear_Program; Index : Positive) is
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      Program.Variables (Index).Kind := Continuous;
-   end Make_Variable_Continuous;
-
-   procedure Make_Variable_Integer
-     (Program : in out Linear_Program; Index : Positive) is
-   begin
-      Verify_Index (Index, Program.Num_Vars, Variables_String);
-      Program.Variables (Index).Kind := Integer;
-   end Make_Variable_Integer;
 
 end Ada_LP;
