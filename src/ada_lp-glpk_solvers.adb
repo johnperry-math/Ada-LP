@@ -192,15 +192,15 @@ package body Ada_LP.Glpk_Solvers is
    -----------------------------------------------------------------------
 
    overriding
-   procedure Finalize (Solver : in out Simplex) is
+   procedure Finalize (Solver : in out Simplex_Solver) is
    begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
+      if Optional_Solvers.Is_Some (Solver.Backend) then
          glpk_h.glp_delete_prob (Solver.Backend.Value);
       end if;
    end Finalize;
 
    procedure Setup_Simplex_Parameters
-     (Parameters : aliased in out glpk_h.glp_smcp; Options : Simplex) is
+     (Parameters : aliased in out glpk_h.glp_smcp; Options : Simplex_Solver) is
    begin
       glpk_h.glp_init_smcp (Parameters'Access);
       case Options.Message_Level is
@@ -256,16 +256,16 @@ package body Ada_LP.Glpk_Solvers is
 
    overriding
    procedure Solve
-     (Solver  : in out Simplex;
+     (Solver  : in out Simplex_Solver;
       Program : Linear_Program'Class;
       Result  : out Solution_Status)
    is
       Problem    : access glpk_h.glp_prob;
       Parameters : aliased glpk_h.glp_smcp;
    begin
-      if Optional_Solver.Is_None (Solver.Backend) then
+      if Optional_Solvers.Is_None (Solver.Backend) then
          Solver.Backend :=
-           Optional_Solver.New_Some (Solver_Access (glpk_h.glp_create_prob));
+           Optional_Solvers.New_Some (Solver_Access (glpk_h.glp_create_prob));
       end if;
       Problem := Solver.Backend.Value;
       Setup_Simplex_Parameters (Parameters, Solver);
@@ -285,8 +285,8 @@ package body Ada_LP.Glpk_Solvers is
    end Solve;
 
    overriding
-   function Current_Solution (Solver : Simplex) return Floating_Coeff
-   is (if Optional_Solver.Is_Some (Solver.Backend)
+   function Current_Solution (Solver : Simplex_Solver) return Floating_Coeff
+   is (if Optional_Solvers.Is_Some (Solver.Backend)
        then Floating_Coeff (glpk_h.glp_get_obj_val (Solver.Backend.Value))
        else
          raise Snark
@@ -296,11 +296,11 @@ package body Ada_LP.Glpk_Solvers is
 
    overriding
    function Current_Vertex_At
-     (Solver : Simplex; Index : Positive) return Floating_Coeff
+     (Solver : Simplex_Solver; Index : Positive) return Floating_Coeff
    is
       use all type C.int;
    begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
+      if Optional_Solvers.Is_Some (Solver.Backend) then
          if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
             raise Invalid_Index with Index'Image;
          end if;
@@ -318,16 +318,17 @@ package body Ada_LP.Glpk_Solvers is
    -----------------------------------------------------------------------
 
    overriding
-   procedure Finalize (Solver : in out Branch_And_Cut) is
+   procedure Finalize (Solver : in out Branch_And_Cut_Solver) is
    begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
+      if Optional_Solvers.Is_Some (Solver.Backend) then
          glpk_h.glp_delete_prob (Solver.Backend.Value);
       end if;
    end Finalize;
 
    overriding
-   function Current_Solution (Solver : Branch_And_Cut) return Floating_Coeff
-   is (if Optional_Solver.Is_Some (Solver.Backend)
+   function Current_Solution
+     (Solver : Branch_And_Cut_Solver) return Floating_Coeff
+   is (if Optional_Solvers.Is_Some (Solver.Backend)
        then Floating_Coeff (glpk_h.glp_mip_obj_val (Solver.Backend.Value))
        else
          raise Snark
@@ -337,11 +338,11 @@ package body Ada_LP.Glpk_Solvers is
 
    overriding
    function Current_Vertex_At
-     (Solver : Branch_And_Cut; Index : Positive) return Floating_Coeff
+     (Solver : Branch_And_Cut_Solver; Index : Positive) return Floating_Coeff
    is
       use all type C.int;
    begin
-      if Optional_Solver.Is_Some (Solver.Backend) then
+      if Optional_Solvers.Is_Some (Solver.Backend) then
          if C.int (Index) > glpk_h.glp_get_num_cols (Solver.Backend.Value) then
             raise Invalid_Index with Index'Image;
          end if;
@@ -357,7 +358,8 @@ package body Ada_LP.Glpk_Solvers is
    end Current_Vertex_At;
 
    procedure Setup_Branch_And_Cut_Parameters
-     (Parameters : aliased in out glpk_h.glp_iocp; Options : Branch_And_Cut) is
+     (Parameters : aliased in out glpk_h.glp_iocp;
+      Options    : Branch_And_Cut_Solver) is
    begin
       glpk_h.glp_init_iocp (Parameters'Access);
       case Options.Message_Level is
@@ -470,15 +472,15 @@ package body Ada_LP.Glpk_Solvers is
 
    overriding
    procedure Solve
-     (Solver  : in out Branch_And_Cut;
+     (Solver  : in out Branch_And_Cut_Solver;
       Program : Linear_Program'Class;
       Result  : out Solution_Status)
    is
       Problem    : access glpk_h.glp_prob;
       Parameters : aliased glpk_h.glp_iocp;
    begin
-      if Optional_Solver.Is_None (Solver.Backend) then
-         Solver.Backend := Optional_Solver.New_Some (glpk_h.glp_create_prob);
+      if Optional_Solvers.Is_None (Solver.Backend) then
+         Solver.Backend := Optional_Solvers.New_Some (glpk_h.glp_create_prob);
       end if;
       Problem := Solver.Backend.Value;
       Setup_Branch_And_Cut_Parameters (Parameters, Solver);

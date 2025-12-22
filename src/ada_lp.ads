@@ -185,6 +185,21 @@ package Ada_LP is
    function Num_Constraints (Program : Linear_Program) return Natural;
 
    procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Lower_Bounded_Constraint);
+   --  use this when you don't care about the index of your new constraint;
+   --  e.g., you are keeping track of this yourself
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Upper_Bounded_Constraint);
+   --  use this when you don't care about the index of your new constraint;
+   --  e.g., you are keeping track of this yourself
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Double_Bounded_Constraint);
+   --  use this when you don't care about the index of your new constraint;
+   --  e.g., you are keeping track of this yourself
+
+   procedure Add_Constraint
      (Program : in out Linear_Program; Constr : Constraint);
    --  use this when you don't care about the index of your new constraint;
    --  e.g., you are keeping track of this yourself

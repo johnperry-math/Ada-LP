@@ -1,7 +1,7 @@
 generic
 package Ada_LP.Abstract_Solvers is
 
-   type Solver_Record is interface;
+   type Abstract_Solver is interface;
    --  Use Glpk for the glpk solver -- widely used, long history, very fast --
    --  and Toy for a custom Ada solver that is best meant for demonstration
 
@@ -24,7 +24,7 @@ package Ada_LP.Abstract_Solvers is
    end record;
 
    procedure Solve
-     (Solver  : in out Solver_Record;
+     (Solver  : in out Abstract_Solver;
       Program : Linear_Program'Class;
       Result  : out Solution_Status)
    is abstract;
@@ -37,13 +37,13 @@ package Ada_LP.Abstract_Solvers is
    --  a snarky exception: you did something you shouldn't have,
    --  and you should have known better!
 
-   function Current_Solution (Solver : Solver_Record) return Floating_Coeff
+   function Current_Solution (Solver : Abstract_Solver) return Floating_Coeff
    is abstract;
    --  @return the most recent solution to the objective function
    --  @exception Snark if the program is not yet solved
 
    function Current_Vertex_At
-     (Solver : Solver_Record; Index : Positive) return Floating_Coeff
+     (Solver : Abstract_Solver; Index : Positive) return Floating_Coeff
    is abstract;
    --  @return a value of the indexed variable
    --  that corresponds to a vertex of the program's current solution

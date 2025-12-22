@@ -27,7 +27,7 @@ package Ada_LP.Glpk_Solvers is
 
    package Solvers is new Ada_LP.Abstract_Solvers;
    subtype Solution_Status is Solvers.Solution_Status;
-   subtype Solver_Record is Solvers.Solver_Record;
+   subtype Abstract_Solver is Solvers.Abstract_Solver;
 
    -----------------------------------------------------------------------
 
@@ -36,42 +36,42 @@ package Ada_LP.Glpk_Solvers is
    --  @value Err error and warning messages only
    --  @value On normal output
    --  @value Verbose full output, including informational messages;
-   type Glpk_Msg_Level is (Off, Err, On, Verbose);
+   type Verbosity is (Off, Err, On, Verbose);
 
-   --  method to use when solving with simplex.
+   --  method to use when solving with Simplex_Solver.
    --  if you want to warm-boot from a previous solution,
    --  use Dual or Dual_Primal.
-   --  @value Primal two-phase primal simplex
-   --  @value Dual two-phase dual simplex
-   --  @value Dual_Primal two-phase dual simplex, with primal as fallback
-   type Glpk_Simplex_Method is (Primal, Dual, Dual_Primal);
+   --  @value Primal two-phase primal Simplex_Solver
+   --  @value Dual two-phase dual Simplex_Solver
+   --  @value Dual_Primal two-phase dual Simplex_Solver, with primal as fallback
+   type Simplex_Variant is (Primal, Dual, Dual_Primal);
 
    --  pricing technique.
    --  @value Textbook standard or "textbook" pricing
    --  @value Projected_Steepest_Edge projected steepest edge
-   type Glpk_Pricing is (Textbook, Projected_Steepest_Edge);
+   type Pricing_Variant is (Textbook, Projected_Steepest_Edge);
 
    --  ratio test technique.
    --  @value Textbook standard or "textbook"
    --  @value Harris' two-pass ratio test
-   type Glpk_Ratio_Test is (Textbook, Harris_Two_Pass);
+   type Ratio_Test_Variant is (Textbook, Harris_Two_Pass);
 
    type Solver_Access is access all glpk_h.glp_prob;
 
-   package Optional_Solver is new Functional.Option (T => Solver_Access);
-   subtype Maybe_Solver is Optional_Solver.Option;
+   package Optional_Solvers is new Functional.Option (T => Solver_Access);
+   subtype Solver_Option is Optional_Solvers.Option;
 
-   --  Glpk_Solvers solver options for the simplex algorithm;
+   --  Glpk_Solvers solver options for the Simplex_Solver algorithm;
    --  for details on fields of enumeration type,
    --  see the enumeration's documentation
    type Simplex_Options is abstract
      new Ada.Finalization.Controlled
-     and Solver_Record
+     and Abstract_Solver
    with record
-      Message_Level         : Glpk_Msg_Level := Verbose;
-      Simplex_Method        : Glpk_Simplex_Method := Primal;
-      Pricing               : Glpk_Pricing := Projected_Steepest_Edge;
-      Ratio_Test            : Glpk_Ratio_Test := Harris_Two_Pass;
+      Message_Level         : Verbosity := On;
+      Simplex_Method        : Simplex_Variant := Primal;
+      Pricing               : Pricing_Variant := Projected_Steepest_Edge;
+      Ratio_Test            : Ratio_Test_Variant := Harris_Two_Pass;
       Primal_Tolerance      : C.double := 1.0E-10;
       --  tolerance used to check if the basic solution is primal feasible.
       --  (Do not change this without a detailed understanding of its purpose.)
@@ -80,18 +80,18 @@ package Ada_LP.Glpk_Solvers is
       --  (Do not change this without a detailed understanding of its purpose.)
       Pivot_Tolerance       : C.double := 1.0E-9;
       --  tolerance used to choose
-      --  eligible pivtal elements of the simplex table.
+      --  eligible pivtal elements of the Simplex_Solver table.
       --  (Do not change this without a detailed understanding of its purpose.)
       Objective_Lower_Limit : C.double := C.double'First;
-      --  (dual simplex only) lower limit of the objective function;
+      --  (dual Simplex_Solver only) lower limit of the objective function;
       --  the solver terminates the search if the objective function
       --  reaches this limit and continus decreasing.
       Objective_Upper_Limit : C.double := C.double'Last;
-      --  (dual simplex only) upper limit of the objective function;
+      --  (dual Simplex_Solver only) upper limit of the objective function;
       --  the solver terminates the search if the objective function
       --  reaches this limit and continues increasing.
       Iteration_Limit       : C.int := C.int'Last;
-      --  simplex iteration limit
+      --  Simplex_Solver iteration limit
       Time_Limit_Millis     : C.int := C.int'Last;
       --  searching time limit, in milliseconds
       Output_Frequency      : C.int := 500;
@@ -104,24 +104,24 @@ package Ada_LP.Glpk_Solvers is
       --  set to False when you want to warm start from a previous solution
    end record;
 
-   --  Glpk_Solvers simplex solver
-   type Simplex is new Simplex_Options with private;
+   --  Glpk_Solvers Simplex_Solver solver
+   type Simplex_Solver is new Simplex_Options with private;
 
    overriding
-   procedure Finalize (Solver : in out Simplex);
+   procedure Finalize (Solver : in out Simplex_Solver);
 
    overriding
    procedure Solve
-     (Solver  : in out Simplex;
+     (Solver  : in out Simplex_Solver;
       Program : Linear_Program'Class;
       Result  : out Solution_Status);
 
    overriding
-   function Current_Solution (Solver : Simplex) return Floating_Coeff;
+   function Current_Solution (Solver : Simplex_Solver) return Floating_Coeff;
 
    overriding
    function Current_Vertex_At
-     (Solver : Simplex; Index : Positive) return Floating_Coeff;
+     (Solver : Simplex_Solver; Index : Positive) return Floating_Coeff;
 
    -----------------------------------------------------------------------
 
@@ -131,7 +131,7 @@ package Ada_LP.Glpk_Solvers is
    --  @value Most_Fractional most fractional variable
    --  @value Driebeck_Tomlin heuristic by Driebeck and Tomlin
    --  @value Pseudo_Cost hybrid pseudo-cost heuristic
-   type Glpk_Branching_Technique_Option is
+   type Branching_Variant is
      (First_Fractional,
       Last_Fractional,
       Most_Fractional,
@@ -140,7 +140,7 @@ package Ada_LP.Glpk_Solvers is
 
    --  backtracking technique options;
    --  variants are not documented because the names indicate the purpose
-   type Glpk_Backtracking_Technique_Option is
+   type Backtracking_Variant is
      (Depth_First_Search,
       Breadth_First_Search,
       Best_Local_Bound,
@@ -150,22 +150,20 @@ package Ada_LP.Glpk_Solvers is
    --  @value None disables preprocessing
    --  @value Root_Only perform preprocessing only at the root level
    --  @value All_Levels perform preprocessing at all levels
-   type Glpk_Preprocessing_Technique_Option is (None, Root_Only, All_Levels);
+   type Preprocessing_Variant is (None, Root_Only, All_Levels);
 
    --  Glpk_Solvers solver options for the branch-and-cut algorithm;
    --  for details on fields of enumeration type,
    --  see the enumeration's documentation
    type Branch_And_Cut_Options is abstract
      new Ada.Finalization.Controlled
-     and Solver_Record
+     and Abstract_Solver
    with record
-      Message_Level                      : Glpk_Msg_Level := Verbose;
-      Branching_Technique                : Glpk_Branching_Technique_Option :=
-        Driebeck_Tomlin;
-      Backtracking_Technique             :
-        Glpk_Backtracking_Technique_Option := Best_Local_Bound;
-      Preprocessing_Technique            :
-        Glpk_Preprocessing_Technique_Option := All_Levels;
+      Message_Level           : Verbosity := On;
+      Branching_Technique     : Branching_Variant := Driebeck_Tomlin;
+      Backtracking_Technique  : Backtracking_Variant := Best_Local_Bound;
+      Preprocessing_Technique : Preprocessing_Variant := All_Levels;
+
       Use_Simple_Rounding                : Boolean := True;
       Use_Feasibility_Pump               : Boolean := False;
       Use_Proximity_Search               : Boolean := False;
@@ -203,23 +201,24 @@ package Ada_LP.Glpk_Solvers is
    end record;
 
    --  Glpk_Solvers branch-and-cut solver
-   type Branch_And_Cut is new Branch_And_Cut_Options with private;
+   type Branch_And_Cut_Solver is new Branch_And_Cut_Options with private;
 
    overriding
-   procedure Finalize (Solver : in out Branch_And_Cut);
+   procedure Finalize (Solver : in out Branch_And_Cut_Solver);
 
    overriding
    procedure Solve
-     (Solver  : in out Branch_And_Cut;
+     (Solver  : in out Branch_And_Cut_Solver;
       Program : Linear_Program'Class;
       Result  : out Solution_Status);
 
    overriding
-   function Current_Solution (Solver : Branch_And_Cut) return Floating_Coeff;
+   function Current_Solution
+     (Solver : Branch_And_Cut_Solver) return Floating_Coeff;
 
    overriding
    function Current_Vertex_At
-     (Solver : Branch_And_Cut; Index : Positive) return Floating_Coeff;
+     (Solver : Branch_And_Cut_Solver; Index : Positive) return Floating_Coeff;
 
    -----------------------------------------------------------------------
 
@@ -227,14 +226,14 @@ private
 
    -----------------------------------------------------------------------
 
-   type Simplex is new Simplex_Options with record
-      Backend : Maybe_Solver := Optional_Solver.None;
+   type Simplex_Solver is new Simplex_Options with record
+      Backend : Solver_Option := Optional_Solvers.None;
    end record;
 
    -----------------------------------------------------------------------
 
-   type Branch_And_Cut is new Branch_And_Cut_Options with record
-      Backend : Maybe_Solver := Optional_Solver.None;
+   type Branch_And_Cut_Solver is new Branch_And_Cut_Options with record
+      Backend : Solver_Option := Optional_Solvers.None;
    end record;
 
 end Ada_LP.Glpk_Solvers;

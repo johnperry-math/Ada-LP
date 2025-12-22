@@ -224,6 +224,24 @@ package body Ada_LP is
    is (Natural (Program.Constraints.Length));
 
    procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Lower_Bounded_Constraint) is
+   begin
+      Program.Add_Constraint (To_Constraint (Constr));
+   end Add_Constraint;
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Upper_Bounded_Constraint) is
+   begin
+      Program.Add_Constraint (To_Constraint (Constr));
+   end Add_Constraint;
+
+   procedure Add_Constraint
+     (Program : in out Linear_Program; Constr : Double_Bounded_Constraint) is
+   begin
+      Program.Add_Constraint (To_Constraint (Constr));
+   end Add_Constraint;
+
+   procedure Add_Constraint
      (Program : in out Linear_Program; Constr : Constraint)
    is
       Number : constant Positive := Natural (Program.Constraints.Length) + 1;
