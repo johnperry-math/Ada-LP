@@ -36,13 +36,16 @@ begin
    Program.Add_Variable;
 
    declare
-      X : constant Linear_Programs.Expression'Class := Program (1);
-      Y : constant Linear_Programs.Expression'Class := Program (2);
-      Z : constant Linear_Programs.Expression'Class := Program (3);
+      X : constant Linear_Programs.Variable_Reference'Class := Program (1);
+      Y : constant Linear_Programs.Variable_Reference'Class := Program (2);
+      Z : constant Linear_Programs.Variable_Reference'Class := Program (3);
    begin
       Program.Add_Constraint (X + Y + Z <= 100.0);
       Program.Add_Constraint (10.0 * X + 4.0 * Y + 5.0 * Z <= 600.0);
       Program.Add_Constraint (2.0 * X + 2.0 * Y + 6.0 * Z <= 300.0);
+      X.Set_Bounds (Lower => New_Some (0.0));
+      Y.Set_Bounds (Lower => New_Some (0.0));
+      Z.Set_Bounds (Lower => New_Some (0.0));
    end;
    --  Linear_Programs.Set_Coefficients
    --    (Program,
@@ -55,9 +58,9 @@ begin
    --    (Program, 2, Upper_Bound => New_Some (600.0));
    --  Linear_Programs.Bound_Constraint
    --    (Program, 3, Upper_Bound => New_Some (300.0));
-   Linear_Programs.Bound_Variable (Program, 1, Lower_Bound => New_Some (0.0));
-   Linear_Programs.Bound_Variable (Program, 2, Lower_Bound => New_Some (0.0));
-   Linear_Programs.Bound_Variable (Program, 3, Lower_Bound => New_Some (0.0));
+   --  Linear_Programs.Bound_Variable (Program, 1, Lower_Bound => New_Some (0.0));
+   --  Linear_Programs.Bound_Variable (Program, 2, Lower_Bound => New_Some (0.0));
+   --  Linear_Programs.Bound_Variable (Program, 3, Lower_Bound => New_Some (0.0));
    Linear_Programs.Set_Objective (Program, [10.0, 6.0, 4.0]);
 
    Glpk_Simplex.Solve (Program, Status);

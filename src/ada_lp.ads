@@ -32,6 +32,13 @@ package Ada_LP is
    subtype Controlled is Ada.Finalization.Controlled;
    subtype UBString is Ada.Strings.Unbounded.Unbounded_String;
 
+   use all type UBString;
+   function To_UBString (Value : String) return UBString
+   renames Ada.Strings.Unbounded.To_Unbounded_String;
+
+   function To_String (Value : UBString) return String
+   renames Ada.Strings.Unbounded.To_String;
+
    package Optional_Coeffs is new Functional.Option (T => Floating_Coeff);
    subtype Maybe_Coeff is Optional_Coeffs.Option;
    function Some_Coeff (Value : Floating_Coeff) return Maybe_Coeff
@@ -54,6 +61,8 @@ package Ada_LP is
 
    -----------------------------------------------------------------------
 
+   type Variable_Type is (Binary, Continuous, Integer);
+
    type Lower_Bounded_Constraint is private;
    --  an Expression with lower bounds
 
@@ -67,10 +76,52 @@ package Ada_LP is
    --  an Expression with lower and upper bounds, as well as a name,
    --  ready to be added to a linear program
 
+   type Linear_Program;
+
+   type Variable_Reference (Program : access Linear_Program) is tagged private
+   with Implicit_Dereference => Program;
+   --  a reference to a variable in a linear program
+
+   function Name (Variable : Variable_Reference) return String;
+
+   function Lower_Bound (Variable : Variable_Reference) return Maybe_Coeff;
+
+   function Upper_Bound (Variable : Variable_Reference) return Maybe_Coeff;
+
+   function Kind (Variable : Variable_Reference) return Variable_Type;
+
+   function Index (Variable : Variable_Reference) return Positive;
+   --  you are strongly discouraged from using this for anything other than
+   --  diagnostic purposes
+
+   procedure Set_Kind (Self : Variable_Reference; Kind : Variable_Type);
+
+   procedure Set_Bounds
+     (Self         : Variable_Reference;
+      Lower, Upper : Maybe_Coeff := Optional_Coeffs.None);
+
+   procedure Free_Bounds
+     (Self : Variable_Reference; Lower, Upper : Boolean := True);
+
+   function "+" (Left, Right : Variable_Reference) return Expression'Class;
+
+   function "+"
+     (Left : Expression; Right : Variable_Reference'Class)
+      return Expression'Class;
+
+   function "*"
+     (Left : Floating_Coeff; Right : Variable_Reference)
+      return Expression'Class;
+
+   function Variable_Expression
+     (Program : aliased in out Linear_Program; Index : Positive)
+      return Variable_Reference;
+   --  @exception Invalid_Index if you haven't added this many variables yet
+
    -----------------------------------------------------------------------
 
    type Linear_Program is new Ada.Finalization.Controlled with private
-   with Constant_Indexing => Variable_Expression;
+   with Variable_Indexing => Variable_Expression;
    --  a linear program with the indicated number of variables and constraints.
    --  for a problem like
    --      Minimize x + y + z, subject to
@@ -111,10 +162,6 @@ package Ada_LP is
    -----------------------------------------------------------------------
 
    function Num_Vars (Program : Linear_Program) return Natural;
-
-   function Variable_Expression
-     (Program : Linear_Program; Index : Positive) return Expression'Class;
-   --  @exception Invalid_Index if you haven't added this many variables yet
 
    Preexisting : exception;
 
@@ -399,8 +446,6 @@ private
 
    -----------------------------------------------------------------------
 
-   type Variable_Type is (Binary, Continuous, Integer);
-
    type Variable is record
       Name                     : UBString;
       Lower_Bound, Upper_Bound : Maybe_Coeff;
@@ -410,6 +455,12 @@ private
    package Variable_Vectors is new
      Ada.Containers.Vectors (Index_Type => Positive, Element_Type => Variable);
    subtype List_Of_Variables is Variable_Vectors.Vector;
+
+   type Linear_Program_Access is access all Linear_Program;
+
+   type Variable_Reference (Program : access Linear_Program) is tagged record
+      Index : Positive;
+   end record;
 
    -----------------------------------------------------------------------
 

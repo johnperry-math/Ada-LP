@@ -11,13 +11,6 @@ package body Ada_LP is
 
    -----------------------------------------------------------------------
 
-   use all type UBString;
-   function To_UBString (Value : String) return UBString
-   renames Ada.Strings.Unbounded.To_Unbounded_String;
-
-   function To_String (Value : UBString) return String
-   renames Ada.Strings.Unbounded.To_String;
-
    function Trimmed (Padded : String) return String
    is (Ada.Strings.Fixed.Trim (Padded, Ada.Strings.Both));
 
@@ -33,6 +26,50 @@ package body Ada_LP is
            with "there are only" & Limit'Image & " " & Index_Type;
       end if;
    end Verify_Index;
+
+   -----------------------------------------------------------------------
+
+   function Name (Variable : Variable_Reference) return String
+   is (To_String (Variable.Program.Variables (Variable.Index).Name));
+
+   function Lower_Bound (Variable : Variable_Reference) return Maybe_Coeff
+   is (Variable.Program.Variables (Variable.Index).Lower_Bound);
+
+   function Upper_Bound (Variable : Variable_Reference) return Maybe_Coeff
+   is (Variable.Program.Variables (Variable.Index).Upper_Bound);
+
+   function Index (Variable : Variable_Reference) return Positive
+   is (Variable.Index);
+
+   function Kind (Variable : Variable_Reference) return Variable_Type
+   is (Variable.Program.Variables (Variable.Index).Kind);
+
+   procedure Set_Kind (Self : Variable_Reference; Kind : Variable_Type) is
+   begin
+      case Kind is
+         when Binary     =>
+            Self.Program.Make_Variable_Binary (Self.Index);
+
+         when Continuous =>
+            Self.Program.Make_Variable_Continuous (Self.Index);
+
+         when Integer    =>
+            Self.Program.Make_Variable_Integer (Self.Index);
+      end case;
+   end Set_Kind;
+
+   procedure Set_Bounds
+     (Self         : Variable_Reference;
+      Lower, Upper : Maybe_Coeff := Optional_Coeffs.None) is
+   begin
+      Self.Program.Bound_Variable (Self.Index, Lower, Upper);
+   end Set_Bounds;
+
+   procedure Free_Bounds
+     (Self : Variable_Reference; Lower, Upper : Boolean := True) is
+   begin
+      Self.Program.Free_Variable (Self.Index, Upper, Lower);
+   end Free_Bounds;
 
    -----------------------------------------------------------------------
 
@@ -99,13 +136,11 @@ package body Ada_LP is
    is (Natural (Program.Variables.Length));
 
    function Variable_Expression
-     (Program : Linear_Program; Index : Positive) return Expression'Class
-   is
-      Result : Expression;
+     (Program : aliased in out Linear_Program; Index : Positive)
+      return Variable_Reference is
    begin
       Verify_Index (Index, Program.Num_Vars, Variables_String);
-      Result.Include (Index, 1.0);
-      return Result;
+      return Variable_Reference'(Program'Access, Index);
    end Variable_Expression;
 
    procedure Add_Variable (Program : in out Linear_Program) is
@@ -417,6 +452,41 @@ package body Ada_LP is
             Result.Insert (Ith, Right (Ith));
          end if;
       end loop;
+      return Result;
+   end "+";
+
+   -----------------------------------------------------------------------
+
+   function "+" (Left, Right : Variable_Reference) return Expression'Class is
+      Result : Expression;
+   begin
+      Result.Insert (Left.Index, 1.0);
+      Result.Insert (Right.Index, 1.0);
+      return Expression'Class (Result);
+   end "+";
+
+   function "*"
+     (Left : Floating_Coeff; Right : Variable_Reference)
+      return Expression'Class
+   is
+      Result : Expression;
+   begin
+      Result.Insert (Right.Index, Left);
+      return Expression'Class (Result);
+   end "*";
+
+   function "+"
+     (Left : Expression; Right : Variable_Reference'Class)
+      return Expression'Class
+   is
+      Result : Expression := Left;
+   begin
+      if Result.Contains (Right.Index) then
+         Result.Replace
+           (Right.Index, Result.Element (Right.Index) + Floating_Coeff (1.0));
+      else
+         Result.Include (Right.Index, 1.0);
+      end if;
       return Result;
    end "+";
 

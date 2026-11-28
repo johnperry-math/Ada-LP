@@ -51,7 +51,6 @@ package Ada_LP.Abstract_Solvers is
    --  @exception Invalid_Index if you try to index a variable
    --     beyond the number already added
 
-
 private
 
 end Ada_LP.Abstract_Solvers;
